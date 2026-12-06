@@ -1,0 +1,624 @@
+<title>STS304 공정 시뮬레이터</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+/* 레이아웃: 위 3D 공장 전경(넓게) + 오른쪽 코일 판정 카드, 아래 누적 집계와 기록 */
+:root{
+  --bg:#ffffff; --panel:#f5f7fa; --line:#e2e8f0; --ink:#0f172a; --sub:#64748b; --mute:#94a3b8;
+  --accent:#2563eb; --accent-soft:#eef2ff; --good:#0f9d74; --good-soft:#e6f6f0; --bad:#dc2626; --bad-soft:#fdecec; --warn:#b45309; --warn-soft:#fef3e2;
+  --f-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif; --f-num:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0b1220; --panel:#131c2e; --line:#243046; --ink:#e2e8f0; --sub:#94a3b8; --mute:#64748b;
+  --accent:#60a5fa; --accent-soft:#16233d; --good:#34d399; --good-soft:#0f2a22; --bad:#f87171; --bad-soft:#2d1517; --warn:#fbbf24; --warn-soft:#2a2112; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0b1220; --panel:#131c2e; --line:#243046; --ink:#e2e8f0; --sub:#94a3b8; --mute:#64748b;
+  --accent:#60a5fa; --accent-soft:#16233d; --good:#34d399; --good-soft:#0f2a22; --bad:#f87171; --bad-soft:#2d1517; --warn:#fbbf24; --warn-soft:#2a2112; color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.5}
+.wrap{max-width:1500px;margin:0 auto;padding-block:18px 28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:14px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
+h1{font-size:22px;font-weight:700;margin:0}
+.lead{color:var(--sub);margin:2px 0 0;font-size:13px}
+.controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+button,select{font:inherit;font-size:12.5px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:6px 11px;cursor:pointer}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:14px}
+@media (max-width:1050px){.main{grid-template-columns:1fr}}
+.stage{position:relative;background:#dfe6ec;border-radius:14px;overflow:hidden;min-height:340px;aspect-ratio:16/9.4;max-width:100%}
+.stage canvas{display:block;width:100%;height:100%}
+.tag{position:absolute;transform:translate(-50%,-100%);pointer-events:none;white-space:nowrap;font-size:11px;font-weight:600;color:#0f172a;background:rgba(255,255,255,.9);border:1px solid #cbd5e1;border-radius:6px;padding:2px 7px}
+.tag.pop{font-size:11.5px;border-width:1.5px}
+.tag.ok{color:#0b7a5a;border-color:#0f9d74} .tag.warn{color:#92400e;border-color:#d97706;background:#fffbeb} .tag.bad{color:#b91c1c;border-color:#dc2626;background:#fef2f2}
+.tag.num{font-family:var(--f-num)}
+.card{background:var(--panel);border-radius:14px;padding:14px 16px;display:grid;gap:10px;align-content:start;min-width:0}
+.card h2{font-size:12.5px;color:var(--sub);font-weight:600;margin:0}
+.coilid{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.coilid .id{font-family:var(--f-num);font-size:19px;font-weight:600}
+.coilid .meta{color:var(--sub);font-size:11.5px}
+.steps{display:grid;gap:7px}
+.step{background:var(--bg);border-radius:10px;padding:8px 11px;display:grid;gap:4px;opacity:.38;transition:opacity .25s}
+.step.on{opacity:1}
+.step.now{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.step .hd{display:flex;justify-content:space-between;font-size:11.5px;font-weight:600;color:var(--sub)}
+.step .hd span:first-child{color:var(--ink)}
+.kv{display:flex;flex-wrap:wrap;gap:3px 11px;font-size:12px}
+.kv span{color:var(--sub)} .kv b{font-weight:600;color:var(--ink);font-family:var(--f-num);font-size:11.5px}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{font-size:11px;font-weight:600;border-radius:999px;padding:2px 8px;background:var(--accent-soft);color:var(--accent)}
+.chip.bad{background:var(--bad-soft);color:var(--bad)} .chip.warn{background:var(--warn-soft);color:var(--warn)} .chip.ok{background:var(--good-soft);color:var(--good)}
+.risk{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;font-size:12.5px}
+.bar{height:8px;border-radius:99px;background:var(--line);position:relative;overflow:hidden}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:99px;background:var(--accent)}
+.verdict{border-radius:12px;padding:10px 13px;display:grid;gap:3px;background:var(--bg)}
+.verdict .big{font-size:21px;font-weight:700}
+.verdict.good .big{color:var(--good)} .verdict.bad .big{color:var(--bad)}
+.verdict .why{font-size:12px;color:var(--sub)}
+.bottom{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px}
+@media (max-width:1050px){.bottom{grid-template-columns:1fr}}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media (max-width:620px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{background:var(--panel);border-radius:12px;padding:11px 13px}
+.tile .v{font-family:var(--f-num);font-size:21px;font-weight:600;font-variant-numeric:tabular-nums}
+.tile .l{font-size:11.5px;color:var(--sub)}
+.tile.acc .v{color:var(--accent)}
+.layers{background:var(--panel);border-radius:12px;padding:11px 13px;display:grid;gap:7px;margin-top:10px}
+.layer{display:grid;grid-template-columns:150px minmax(0,1fr) 44px;gap:10px;align-items:center;font-size:12px}
+.layer .bar{height:10px}
+.layer .n{font-family:var(--f-num);text-align:right;font-size:12px}
+.log{background:var(--panel);border-radius:12px;padding:8px 12px;max-height:236px;overflow:auto}
+.log table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.log th{color:var(--mute);font-weight:600;text-align:left;padding:4px 6px;position:sticky;top:0;background:var(--panel)}
+.log td{padding:4px 6px;border-top:1px solid var(--line)}
+.log td.m{font-family:var(--f-num)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+.note{font-size:11.5px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){.step{transition:none}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>STS304 공정 시뮬레이터</h1>
+      <p class="lead">9월 실제 코일이 제강·연주 → 가열로 4기 → 열연 → 소둔·산세(AP) 2개 공장을 지나며 받는 판정을 재생합니다. 파란 표시가 붙은 코일을 오른쪽에서 따라갑니다.</p>
+    </div>
+    <div class="controls">
+      <button id="play" class="primary" type="button">일시정지</button>
+      <label for="speed" class="note">속도</label>
+      <select id="speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option><option value="8">8×</option></select>
+      <button id="reset" type="button">처음부터</button>
+      <span class="sep"></span>
+      <button type="button" data-cam="all">전체</button>
+      <button type="button" data-cam="steel">제강·가열로</button>
+      <button type="button" data-cam="mill">열연</button>
+      <button type="button" data-cam="ap">AP·판정</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="stage" id="stage"></div>
+    <aside class="card" aria-live="polite">
+      <h2>따라가는 코일</h2>
+      <div class="coilid"><span class="id" id="cid">–</span><span class="meta" id="cmeta"></span></div>
+      <div class="steps">
+        <div class="step" id="s0"><div class="hd"><span>① 제강 · 연주</span><span id="s0d"></span></div><div class="kv" id="s0k"></div><div class="chips" id="s0c"></div></div>
+        <div class="step" id="s1"><div class="hd"><span>장입 전 · 모델 위험 점수</span><span>LightGBM</span></div>
+          <div class="risk"><b id="pval" style="font-family:var(--f-num)">–</b><div class="bar"><i id="pbar" style="width:0"></i></div><span class="chip" id="grade">–</span></div></div>
+        <div class="step" id="s2"><div class="hd"><span>② 가열로 · 열연</span><span id="s2d"></span></div><div class="kv" id="s2k"></div><div class="chips" id="s2c"></div></div>
+        <div class="step" id="s3"><div class="hd"><span>③ 소둔 · 산세 (AP)</span><span id="s3d"></span></div><div class="kv" id="s3k"></div><div class="chips" id="s3c"></div></div>
+      </div>
+      <div class="verdict" id="verdict"><div class="note">판정 대기 중</div></div>
+    </aside>
+  </div>
+
+  <div class="bottom">
+    <section>
+      <div class="tiles">
+        <div class="tile"><div class="v" id="tN">0</div><div class="l">판정 끝난 코일</div></div>
+        <div class="tile"><div class="v" id="tBad">0</div><div class="l">실제 불량</div></div>
+        <div class="tile acc"><div class="v" id="tCaught">0%</div><div class="l">세 겹 체계가 미리 잡은 불량</div></div>
+        <div class="tile"><div class="v" id="tPrec">–</div><div class="l">상 등급 중 실제 불량</div></div>
+      </div>
+      <div class="layers">
+        <div class="note">불량을 어느 단계에서 잡았나 (먼저 걸린 단계 기준)</div>
+        <div class="layer"><span>① 폭 압하율 4% 규칙</span><div class="bar"><i id="b1" style="background:var(--bad)"></i></div><span class="n" id="n1">0</span></div>
+        <div class="layer"><span>② 모델 상 등급</span><div class="bar"><i id="b2"></i></div><span class="n" id="n2">0</span></div>
+        <div class="layer"><span>③ AP 사건 경보</span><div class="bar"><i id="b3" style="background:var(--warn)"></i></div><span class="n" id="n3">0</span></div>
+        <div class="layer"><span>못 잡음</span><div class="bar"><i id="b4" style="background:var(--mute)"></i></div><span class="n" id="n4">0</span></div>
+      </div>
+    </section>
+    <section class="log">
+      <table><thead><tr><th>코일</th><th>가열로</th><th>AP</th><th>위험</th><th>걸린 규칙</th><th>실제</th></tr></thead><tbody id="logb"></tbody></table>
+    </section>
+  </div>
+  <p class="note">데이터: 9월 시험 코일 5,830개 중 200개 표본(불량 60 · 양품 140, 흐름이 잘 보이게 불량을 많이 뽑음). 위험 점수는 6~8월로 학습한 장입 전 LightGBM, 등급 기준은 상 ≥ 3.50% · 중 ≥ 1.30%. 가열로 호기 · AP 공장 · 대기일 · AP 작업조(AP 작업자 조끼의 A~D)는 코일의 실제 기록이고, 설비 모양과 배치는 이해를 돕기 위한 그림입니다. 표본 비율 때문에 집계 수치는 실제 운영 성능과 다릅니다.</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const COILS = [{"id": "A689344", "cast": "2025-08-31", "sm": "1공장", "steel": "RZ1", "df": 81.0, "wait": 1, "chg": "HCR", "ctemp": 406, "fur": "3호기", "pre": 107, "heat": 42, "sock": 46, "thick": 3.04, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-01", "ap": "1공장", "shift": "A", "apd": "2025-09-05", "event": "", "p": 0.0043, "y": 0}, {"id": "A689484", "cast": "2025-08-30", "sm": "1공장", "steel": "RJ2", "df": 69.0, "wait": 2, "chg": "CCR", "ctemp": 263, "fur": "1호기", "pre": 105, "heat": 57, "sock": 38, "thick": 3.24, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-01", "ap": "1공장", "shift": "A", "apd": "2025-09-05", "event": "", "p": 0.005, "y": 0}, {"id": "B692824", "cast": "2025-06-29", "sm": "2공장", "steel": "RJ1", "df": 78.0, "wait": 65, "chg": "CCR", "ctemp": 30, "fur": "1호기", "pre": 103, "heat": 77, "sock": 35, "thick": 3.55, "sw": 1240, "hw": 1248, "ratio": -0.6, "hr": "2025-09-02", "ap": "1공장", "shift": "D", "apd": "2025-09-05", "event": "", "p": 0.0305, "y": 0}, {"id": "B692914", "cast": "2025-08-31", "sm": "1공장", "steel": "RJ1", "df": 78.0, "wait": 2, "chg": "CCR", "ctemp": 30, "fur": "1호기", "pre": 94, "heat": 74, "sock": 42, "thick": 4.94, "sw": 1016, "hw": 1028, "ratio": -1.2, "hr": "2025-09-02", "ap": "1공장", "shift": "D", "apd": "2025-09-05", "event": "", "p": 0.0065, "y": 0}, {"id": "A690144", "cast": "2025-08-31", "sm": "1공장", "steel": "RZ1", "df": 81.0, "wait": 1, "chg": "HCR", "ctemp": 367, "fur": "3호기", "pre": 84, "heat": 74, "sock": 49, "thick": 3.04, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-01", "ap": "1공장", "shift": "A", "apd": "2025-09-06", "event": "", "p": 0.0049, "y": 0}, {"id": "A690154", "cast": "2025-08-31", "sm": "1공장", "steel": "RZ1", "df": 82.0, "wait": 1, "chg": "HCR", "ctemp": 402, "fur": "2호기", "pre": 78, "heat": 68, "sock": 49, "thick": 3.04, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-01", "ap": "1공장", "shift": "A", "apd": "2025-09-06", "event": "", "p": 0.0071, "y": 0}, {"id": "B697304", "cast": "2025-08-15", "sm": "2공장", "steel": "RZ1", "df": 71.0, "wait": 20, "chg": "CCR", "ctemp": 30, "fur": "1호기", "pre": 82, "heat": 61, "sock": 36, "thick": 3.04, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-04", "ap": "1공장", "shift": "C", "apd": "2025-09-06", "event": "", "p": 0.0292, "y": 0}, {"id": "Y689464", "cast": "2025-08-31", "sm": "2공장", "steel": "Other", "df": 71.0, "wait": 1, "chg": "HCR", "ctemp": 449, "fur": "1호기", "pre": 76, "heat": 63, "sock": 38, "thick": 3.01, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-01", "ap": "2공장", "shift": "C", "apd": "2025-09-06", "event": "AP 2공장 8/19~9/21", "p": 0.0008, "y": 0}, {"id": "Y689494", "cast": "2025-08-31", "sm": "2공장", "steel": "Other", "df": 71.0, "wait": 1, "chg": "HCR", "ctemp": 450, "fur": "2호기", "pre": 75, "heat": 55, "sock": 49, "thick": 3.01, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-01", "ap": "2공장", "shift": "C", "apd": "2025-09-06", "event": "AP 2공장 8/19~9/21", "p": 0.0009, "y": 0}, {"id": "A693704", "cast": "2025-09-01", "sm": "2공장", "steel": "RZ1", "df": 76.0, "wait": 1, "chg": "HCR", "ctemp": 481, "fur": "2호기", "pre": 105, "heat": 47, "sock": 51, "thick": 2.98, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-02", "ap": "1공장", "shift": "A", "apd": "2025-09-07", "event": "", "p": 0.0012, "y": 0}, {"id": "B699374", "cast": "2025-09-04", "sm": "1공장", "steel": "RJ1", "df": 76.0, "wait": 1, "chg": "CCR", "ctemp": 251, "fur": "4호기", "pre": 79, "heat": 73, "sock": 41, "thick": 5.07, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-05", "ap": "1공장", "shift": "C", "apd": "2025-09-07", "event": "", "p": 0.0055, "y": 0}, {"id": "B699864", "cast": "2025-09-04", "sm": "2공장", "steel": "Other", "df": 80.0, "wait": 1, "chg": "HCR", "ctemp": 445, "fur": "3호기", "pre": 101, "heat": 41, "sock": 61, "thick": 5.02, "sw": 1249, "hw": 1247, "ratio": 0.2, "hr": "2025-09-05", "ap": "1공장", "shift": "A", "apd": "2025-09-07", "event": "", "p": 0.0011, "y": 0}, {"id": "Y688424", "cast": "2025-08-31", "sm": "1공장", "steel": "RJ1", "df": 69.0, "wait": 1, "chg": "CCR", "ctemp": 30, "fur": "2호기", "pre": 62, "heat": 58, "sock": 34, "thick": 3.04, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-01", "ap": "2공장", "shift": "A", "apd": "2025-09-07", "event": "AP 2공장 8/19~9/21", "p": 0.012, "y": 0}, {"id": "Y690274", "cast": "2025-09-01", "sm": "2공장", "steel": "Other", "df": 78.0, "wait": 2, "chg": "CCR", "ctemp": 193, "fur": "3호기", "pre": 88, "heat": 74, "sock": 67, "thick": 3.21, "sw": 1253, "hw": 1257, "ratio": -0.3, "hr": "2025-09-03", "ap": "2공장", "shift": "A", "apd": "2025-09-07", "event": "AP 2공장 8/19~9/21", "p": 0.0088, "y": 1}, {"id": "Y690864", "cast": "2025-09-02", "sm": "2공장", "steel": "RJ1", "df": 75.0, "wait": 1, "chg": "HCR", "ctemp": 321, "fur": "1호기", "pre": 108, "heat": 38, "sock": 44, "thick": 5.07, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-03", "ap": "1공장", "shift": "B", "apd": "2025-09-07", "event": "", "p": 0.0031, "y": 0}, {"id": "Y690994", "cast": "2025-09-02", "sm": "2공장", "steel": "RJ1", "df": 75.0, "wait": 1, "chg": "HCR", "ctemp": 338, "fur": "4호기", "pre": 98, "heat": 51, "sock": 41, "thick": 4.06, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-03", "ap": "1공장", "shift": "B", "apd": "2025-09-07", "event": "", "p": 0.0034, "y": 0}, {"id": "A694804", "cast": "2025-09-02", "sm": "2공장", "steel": "RZ1", "df": 77.0, "wait": 1, "chg": "HCR", "ctemp": 424, "fur": "1호기", "pre": 102, "heat": 53, "sock": 91, "thick": 3.04, "sw": 1240, "hw": 1248, "ratio": -0.6, "hr": "2025-09-03", "ap": "1공장", "shift": "D", "apd": "2025-09-08", "event": "", "p": 0.0036, "y": 0}, {"id": "A694954", "cast": "2025-09-02", "sm": "2공장", "steel": "RZ1", "df": 70.0, "wait": 1, "chg": "HCR", "ctemp": 404, "fur": "2호기", "pre": 99, "heat": 95, "sock": 42, "thick": 3.04, "sw": 1240, "hw": 1248, "ratio": -0.6, "hr": "2025-09-03", "ap": "1공장", "shift": "D", "apd": "2025-09-08", "event": "", "p": 0.0136, "y": 0}, {"id": "A695164", "cast": "2025-09-02", "sm": "1공장", "steel": "RZ1", "df": 73.0, "wait": 1, "chg": "HCR", "ctemp": 396, "fur": "1호기", "pre": 116, "heat": 64, "sock": 42, "thick": 2.98, "sw": 1253, "hw": 1248, "ratio": 0.4, "hr": "2025-09-03", "ap": "2공장", "shift": "A", "apd": "2025-09-08", "event": "AP 2공장 8/19~9/21", "p": 0.0042, "y": 0}, {"id": "A695364", "cast": "2025-09-02", "sm": "2공장", "steel": "RZ1", "df": 77.0, "wait": 1, "chg": "HCR", "ctemp": 380, "fur": "1호기", "pre": 114, "heat": 47, "sock": 50, "thick": 2.98, "sw": 1240, "hw": 1248, "ratio": -0.6, "hr": "2025-09-03", "ap": "1공장", "shift": "C", "apd": "2025-09-08", "event": "", "p": 0.0083, "y": 0}, {"id": "B695754", "cast": "2025-08-14", "sm": "2공장", "steel": "RZ1", "df": 69.0, "wait": 20, "chg": "CCR", "ctemp": 30, "fur": "4호기", "pre": 90, "heat": 45, "sock": 42, "thick": 3.04, "sw": 1232, "hw": 1240, "ratio": -0.6, "hr": "2025-09-03", "ap": "2공장", "shift": "B", "apd": "2025-09-08", "event": "AP 2공장 8/19~9/21", "p": 0.3856, "y": 1}, {"id": "B697024", "cast": "2025-09-02", "sm": "2공장", "steel": "RJ1", "df": 75.0, "wait": 2, "chg": "CCR", "ctemp": 197, "fur": "3호기", "pre": 67, "heat": 65, "sock": 45, "thick": 3.55, "sw": 1283, "hw": 1291, "ratio": -0.6, "hr": "2025-09-04", "ap": "1공장", "shift": "D", "apd": "2025-09-08", "event": "", "p": 0.0215, "y": 0}, {"id": "B699274", "cast": "2025-09-04", "sm": "1공장", "steel": "RJ2", "df": 75.0, "wait": 1, "chg": "CCR", "ctemp": 232, "fur": "2호기", "pre": 70, "heat": 76, "sock": 41, "thick": 3.24, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-05", "ap": "1공장", "shift": "A", "apd": "2025-09-08", "event": "", "p": 0.0044, "y": 0}, {"id": "Y689664", "cast": "2025-08-31", "sm": "1공장", "steel": "RJ1", "df": 69.0, "wait": 1, "chg": "CCR", "ctemp": 157, "fur": "4호기", "pre": 86, "heat": 43, "sock": 43, "thick": 3.04, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-01", "ap": "2공장", "shift": "D", "apd": "2025-09-08", "event": "AP 2공장 8/19~9/21", "p": 0.009, "y": 0}, {"id": "Y696124", "cast": "2025-09-04", "sm": "1공장", "steel": "RZ1", "df": 74.0, "wait": 1, "chg": "HCR", "ctemp": 436, "fur": "1호기", "pre": 85, "heat": 74, "sock": 37, "thick": 3.04, "sw": 1253, "hw": 1248, "ratio": 0.4, "hr": "2025-09-05", "ap": "1공장", "shift": "A", "apd": "2025-09-08", "event": "", "p": 0.0023, "y": 0}, {"id": "Y696804", "cast": "2025-09-01", "sm": "1공장", "steel": "RZ1", "df": 70.0, "wait": 4, "chg": "CCR", "ctemp": 30, "fur": "4호기", "pre": 92, "heat": 42, "sock": 42, "thick": 3.24, "sw": 1016, "hw": 1028, "ratio": -1.2, "hr": "2025-09-05", "ap": "2공장", "shift": "A", "apd": "2025-09-08", "event": "AP 2공장 8/19~9/21", "p": 0.0163, "y": 1}, {"id": "A695564", "cast": "2025-09-02", "sm": "1공장", "steel": "Other", "df": 69.0, "wait": 1, "chg": "HCR", "ctemp": 410, "fur": "1호기", "pre": 123, "heat": 53, "sock": 42, "thick": 3.01, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-03", "ap": "2공장", "shift": "D", "apd": "2025-09-09", "event": "AP 2공장 8/19~9/21", "p": 0.0017, "y": 0}, {"id": "A698254", "cast": "2025-09-03", "sm": "1공장", "steel": "RJ1", "df": 76.0, "wait": 1, "chg": "HCR", "ctemp": 341, "fur": "4호기", "pre": 91, "heat": 55, "sock": 34, "thick": 4.06, "sw": 1253, "hw": 1248, "ratio": 0.4, "hr": "2025-09-04", "ap": "1공장", "shift": "D", "apd": "2025-09-09", "event": "", "p": 0.0039, "y": 0}, {"id": "Y692184", "cast": "2025-09-02", "sm": "2공장", "steel": "RZ1", "df": 71.0, "wait": 1, "chg": "HCR", "ctemp": 457, "fur": "3호기", "pre": 84, "heat": 60, "sock": 37, "thick": 3.04, "sw": 1240, "hw": 1248, "ratio": -0.6, "hr": "2025-09-03", "ap": "2공장", "shift": "A", "apd": "2025-09-09", "event": "AP 2공장 8/19~9/21", "p": 0.0022, "y": 0}, {"id": "Y696654", "cast": "2025-08-31", "sm": "1공장", "steel": "RJ1", "df": 70.0, "wait": 5, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 96, "heat": 44, "sock": 40, "thick": 3.04, "sw": 1016, "hw": 1028, "ratio": -1.2, "hr": "2025-09-05", "ap": "2공장", "shift": "C", "apd": "2025-09-09", "event": "AP 2공장 8/19~9/21", "p": 0.0189, "y": 0}, {"id": "Y696684", "cast": "2025-09-01", "sm": "2공장", "steel": "Other", "df": 74.0, "wait": 4, "chg": "CCR", "ctemp": 30, "fur": "4호기", "pre": 89, "heat": 49, "sock": 39, "thick": 3.01, "sw": 1029, "hw": 1038, "ratio": -0.9, "hr": "2025-09-05", "ap": "2공장", "shift": "A", "apd": "2025-09-09", "event": "AP 2공장 8/19~9/21", "p": 0.0177, "y": 1}, {"id": "A693124", "cast": "2025-09-01", "sm": "2공장", "steel": "RZ1", "df": 74.0, "wait": 1, "chg": "CCR", "ctemp": 261, "fur": "3호기", "pre": 103, "heat": 89, "sock": 46, "thick": 2.92, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-02", "ap": "2공장", "shift": "C", "apd": "2025-09-10", "event": "AP 2공장 8/19~9/21", "p": 0.0088, "y": 0}, {"id": "A696844", "cast": "2025-09-02", "sm": "2공장", "steel": "RJ1", "df": 76.0, "wait": 2, "chg": "CCR", "ctemp": 130, "fur": "4호기", "pre": 78, "heat": 90, "sock": 77, "thick": 5.07, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-04", "ap": "2공장", "shift": "D", "apd": "2025-09-10", "event": "AP 2공장 8/19~9/21", "p": 0.0114, "y": 1}, {"id": "B690944", "cast": "2025-09-01", "sm": "2공장", "steel": "Other", "df": 78.0, "wait": 0, "chg": "HCR", "ctemp": 377, "fur": "3호기", "pre": 75, "heat": 73, "sock": 36, "thick": 3.01, "sw": 1034, "hw": 1038, "ratio": -0.4, "hr": "2025-09-01", "ap": "2공장", "shift": "C", "apd": "2025-09-10", "event": "AP 2공장 8/19~9/21", "p": 0.0053, "y": 0}, {"id": "B701864", "cast": "2025-09-05", "sm": "1공장", "steel": "RJ1", "df": 73.0, "wait": 1, "chg": "HCR", "ctemp": 307, "fur": "4호기", "pre": 83, "heat": 55, "sock": 59, "thick": 3.55, "sw": 1288, "hw": 1291, "ratio": -0.2, "hr": "2025-09-06", "ap": "1공장", "shift": "C", "apd": "2025-09-10", "event": "", "p": 0.0092, "y": 0}, {"id": "B702114", "cast": "2025-09-05", "sm": "1공장", "steel": "RJ1", "df": 76.0, "wait": 1, "chg": "HCR", "ctemp": 329, "fur": "1호기", "pre": 78, "heat": 74, "sock": 40, "thick": 3.55, "sw": 1288, "hw": 1291, "ratio": -0.2, "hr": "2025-09-06", "ap": "1공장", "shift": "C", "apd": "2025-09-10", "event": "", "p": 0.004, "y": 0}, {"id": "B702164", "cast": "2025-09-05", "sm": "1공장", "steel": "RJ1", "df": 70.0, "wait": 1, "chg": "CCR", "ctemp": 282, "fur": "4호기", "pre": 78, "heat": 72, "sock": 40, "thick": 3.55, "sw": 1288, "hw": 1291, "ratio": -0.2, "hr": "2025-09-06", "ap": "1공장", "shift": "C", "apd": "2025-09-10", "event": "", "p": 0.0106, "y": 0}, {"id": "Y698994", "cast": "2025-09-06", "sm": "2공장", "steel": "RJ2", "df": 63.0, "wait": 0, "chg": "HCR", "ctemp": 514, "fur": "3호기", "pre": 72, "heat": 45, "sock": 57, "thick": 3.04, "sw": 1253, "hw": 1261, "ratio": -0.6, "hr": "2025-09-06", "ap": "1공장", "shift": "B", "apd": "2025-09-10", "event": "", "p": 0.0019, "y": 0}, {"id": "Y699954", "cast": "2025-09-06", "sm": "1공장", "steel": "RZ1", "df": 78.0, "wait": 1, "chg": "CCR", "ctemp": 254, "fur": "2호기", "pre": 95, "heat": 66, "sock": 55, "thick": 3.04, "sw": 1253, "hw": 1261, "ratio": -0.6, "hr": "2025-09-07", "ap": "1공장", "shift": "B", "apd": "2025-09-10", "event": "", "p": 0.0054, "y": 0}, {"id": "A700644", "cast": "2025-09-03", "sm": "1공장", "steel": "RJ1", "df": 69.0, "wait": 3, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 71, "heat": 41, "sock": 47, "thick": 3.16, "sw": 1041, "hw": 1041, "ratio": 0.0, "hr": "2025-09-06", "ap": "2공장", "shift": "C", "apd": "2025-09-11", "event": "AP 2공장 8/19~9/21", "p": 0.0079, "y": 1}, {"id": "A702734", "cast": "2025-08-05", "sm": "2공장", "steel": "RJ1", "df": 74.0, "wait": 33, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 63, "heat": 54, "sock": 46, "thick": 3.04, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-07", "ap": "2공장", "shift": "C", "apd": "2025-09-11", "event": "AP 2공장 8/19~9/21", "p": 0.0171, "y": 0}, {"id": "Y693404", "cast": "2025-09-03", "sm": "2공장", "steel": "RZ1", "df": 64.0, "wait": 1, "chg": "CCR", "ctemp": 242, "fur": "3호기", "pre": 90, "heat": 79, "sock": 44, "thick": 5.07, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-04", "ap": "1공장", "shift": "D", "apd": "2025-09-11", "event": "", "p": 0.0056, "y": 0}, {"id": "A701834", "cast": "2025-08-26", "sm": "2공장", "steel": "Other", "df": 70.0, "wait": 9, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 96, "heat": 59, "sock": 69, "thick": 4.55, "sw": 1176, "hw": 1042, "ratio": 11.4, "hr": "2025-09-04", "ap": "2공장", "shift": "A", "apd": "2025-09-12", "event": "AP 2공장 8/19~9/21", "p": 0.5303, "y": 1}, {"id": "B706684", "cast": "2025-09-07", "sm": "1공장", "steel": "RZ1", "df": 73.0, "wait": 1, "chg": "HCR", "ctemp": 447, "fur": "2호기", "pre": 81, "heat": 55, "sock": 45, "thick": 2.92, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-08", "ap": "1공장", "shift": "B", "apd": "2025-09-12", "event": "", "p": 0.0011, "y": 0}, {"id": "Y690944", "cast": "2025-09-02", "sm": "2공장", "steel": "RZ1", "df": 77.0, "wait": 1, "chg": "CCR", "ctemp": 264, "fur": "4호기", "pre": 100, "heat": 51, "sock": 38, "thick": 5.07, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-03", "ap": "2공장", "shift": "C", "apd": "2025-09-12", "event": "AP 2공장 8/19~9/21", "p": 0.0085, "y": 0}, {"id": "Y696354", "cast": "2025-09-05", "sm": "1공장", "steel": "RJ1", "df": 74.0, "wait": 0, "chg": "HCR", "ctemp": 510, "fur": "4호기", "pre": 80, "heat": 41, "sock": 61, "thick": 3.04, "sw": 1253, "hw": 1248, "ratio": 0.4, "hr": "2025-09-05", "ap": "1공장", "shift": "A", "apd": "2025-09-12", "event": "", "p": 0.0011, "y": 0}, {"id": "Y697544", "cast": "2025-09-04", "sm": "2공장", "steel": "RJ2", "df": 73.0, "wait": 2, "chg": "CCR", "ctemp": 30, "fur": "1호기", "pre": 96, "heat": 40, "sock": 38, "thick": 3.04, "sw": 1029, "hw": 1041, "ratio": -1.2, "hr": "2025-09-06", "ap": "2공장", "shift": "B", "apd": "2025-09-12", "event": "AP 2공장 8/19~9/21", "p": 0.0063, "y": 0}, {"id": "Y698344", "cast": "2025-09-05", "sm": "1공장", "steel": "RJ1", "df": 71.0, "wait": 1, "chg": "HCR", "ctemp": 374, "fur": "1호기", "pre": 93, "heat": 44, "sock": 40, "thick": 4.06, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-06", "ap": "1공장", "shift": "C", "apd": "2025-09-12", "event": "", "p": 0.0018, "y": 0}, {"id": "A710354", "cast": "2025-08-25", "sm": "2공장", "steel": "RJ1", "df": 75.0, "wait": 16, "chg": "CCR", "ctemp": 30, "fur": "2호기", "pre": 73, "heat": 55, "sock": 68, "thick": 4.06, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-10", "ap": "1공장", "shift": "B", "apd": "2025-09-13", "event": "", "p": 0.0356, "y": 1}, {"id": "B703614", "cast": "2025-09-05", "sm": "2공장", "steel": "Other", "df": 74.0, "wait": 1, "chg": "CCR", "ctemp": 296, "fur": "3호기", "pre": 105, "heat": 49, "sock": 40, "thick": 3.01, "sw": 1038, "hw": 1038, "ratio": 0.0, "hr": "2025-09-06", "ap": "2공장", "shift": "A", "apd": "2025-09-13", "event": "AP 2공장 8/19~9/21", "p": 0.0038, "y": 0}, {"id": "Y691824", "cast": "2025-09-02", "sm": "2공장", "steel": "RZ1", "df": 77.0, "wait": 1, "chg": "HCR", "ctemp": 362, "fur": "4호기", "pre": 86, "heat": 50, "sock": 42, "thick": 3.04, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-03", "ap": "2공장", "shift": "A", "apd": "2025-09-13", "event": "AP 2공장 8/19~9/21", "p": 0.0044, "y": 0}, {"id": "A699454", "cast": "2025-09-02", "sm": "2공장", "steel": "RZ6", "df": 73.0, "wait": 2, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 84, "heat": 50, "sock": 42, "thick": 3.16, "sw": 1020, "hw": 1028, "ratio": -0.8, "hr": "2025-09-04", "ap": "2공장", "shift": "D", "apd": "2025-09-14", "event": "AP 2공장 8/19~9/21", "p": 0.0191, "y": 1}, {"id": "A702664", "cast": "2025-07-31", "sm": "2공장", "steel": "RJ1", "df": 68.0, "wait": 38, "chg": "CCR", "ctemp": 30, "fur": "2호기", "pre": 104, "heat": 49, "sock": 43, "thick": 3.04, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-07", "ap": "2공장", "shift": "C", "apd": "2025-09-14", "event": "AP 2공장 8/19~9/21", "p": 0.0109, "y": 0}, {"id": "A703644", "cast": "2025-09-06", "sm": "1공장", "steel": "RZ6", "df": 69.0, "wait": 1, "chg": "CCR", "ctemp": 209, "fur": "4호기", "pre": 93, "heat": 46, "sock": 43, "thick": 3.04, "sw": 1026, "hw": 1028, "ratio": -0.2, "hr": "2025-09-07", "ap": "2공장", "shift": "A", "apd": "2025-09-14", "event": "AP 2공장 8/19~9/21", "p": 0.0196, "y": 1}, {"id": "A710074", "cast": "2025-09-08", "sm": "2공장", "steel": "RJ1", "df": 77.0, "wait": 1, "chg": "HCR", "ctemp": 417, "fur": "4호기", "pre": 79, "heat": 51, "sock": 40, "thick": 4.06, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-09", "ap": "1공장", "shift": "D", "apd": "2025-09-14", "event": "", "p": 0.0037, "y": 0}, {"id": "A710514", "cast": "2025-09-09", "sm": "1공장", "steel": "RJ1", "df": 76.0, "wait": 1, "chg": "HCR", "ctemp": 387, "fur": "2호기", "pre": 88, "heat": 59, "sock": 49, "thick": 4.06, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-10", "ap": "1공장", "shift": "C", "apd": "2025-09-14", "event": "", "p": 0.0048, "y": 0}, {"id": "B715744", "cast": "2025-09-11", "sm": "1공장", "steel": "RJ2", "df": 69.0, "wait": 1, "chg": "HCR", "ctemp": 328, "fur": "3호기", "pre": 72, "heat": 55, "sock": 62, "thick": 3.55, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-12", "ap": "1공장", "shift": "A", "apd": "2025-09-14", "event": "", "p": 0.0067, "y": 0}, {"id": "Y698464", "cast": "2025-09-05", "sm": "1공장", "steel": "RJ1", "df": 63.0, "wait": 1, "chg": "HCR", "ctemp": 387, "fur": "1호기", "pre": 89, "heat": 49, "sock": 42, "thick": 3.04, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-06", "ap": "2공장", "shift": "A", "apd": "2025-09-14", "event": "AP 2공장 8/19~9/21", "p": 0.0022, "y": 0}, {"id": "A704834", "cast": "2025-09-04", "sm": "1공장", "steel": "Other", "df": 74.0, "wait": 4, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 76, "heat": 56, "sock": 56, "thick": 3.01, "sw": 1253, "hw": 1257, "ratio": -0.3, "hr": "2025-09-08", "ap": "2공장", "shift": "A", "apd": "2025-09-15", "event": "AP 2공장 8/19~9/21", "p": 0.0123, "y": 0}, {"id": "Y702224", "cast": "2025-09-07", "sm": "2공장", "steel": "RJ1", "df": 72.0, "wait": 1, "chg": "CCR", "ctemp": 281, "fur": "4호기", "pre": 72, "heat": 62, "sock": 65, "thick": 4.94, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-08", "ap": "1공장", "shift": "A", "apd": "2025-09-15", "event": "", "p": 0.0071, "y": 0}, {"id": "Y706134", "cast": "2025-09-10", "sm": "1공장", "steel": "RJ1", "df": 69.0, "wait": 0, "chg": "HCR", "ctemp": 534, "fur": "4호기", "pre": 62, "heat": 49, "sock": 63, "thick": 4.94, "sw": 1246, "hw": 1248, "ratio": -0.2, "hr": "2025-09-10", "ap": "1공장", "shift": "C", "apd": "2025-09-15", "event": "", "p": 0.0014, "y": 0}, {"id": "Y708464", "cast": "2025-09-10", "sm": "2공장", "steel": "RZ1", "df": 75.0, "wait": 1, "chg": "HCR", "ctemp": 394, "fur": "2호기", "pre": 133, "heat": 50, "sock": 37, "thick": 3.04, "sw": 1240, "hw": 1248, "ratio": -0.6, "hr": "2025-09-11", "ap": "1공장", "shift": "D", "apd": "2025-09-15", "event": "", "p": 0.0161, "y": 0}, {"id": "Y710574", "cast": "2025-09-11", "sm": "2공장", "steel": "RZ1", "df": 69.0, "wait": 1, "chg": "CCR", "ctemp": 287, "fur": "4호기", "pre": 83, "heat": 56, "sock": 46, "thick": 3.04, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-12", "ap": "2공장", "shift": "A", "apd": "2025-09-15", "event": "AP 2공장 8/19~9/21", "p": 0.0072, "y": 0}, {"id": "Y710984", "cast": "2025-09-10", "sm": "2공장", "steel": "RJ2", "df": 65.0, "wait": 2, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 90, "heat": 43, "sock": 42, "thick": 3.04, "sw": 1029, "hw": 1041, "ratio": -1.2, "hr": "2025-09-12", "ap": "2공장", "shift": "C", "apd": "2025-09-15", "event": "AP 2공장 8/19~9/21", "p": 0.0128, "y": 0}, {"id": "A700184", "cast": "2025-09-04", "sm": "1공장", "steel": "RJ1", "df": 79.0, "wait": 2, "chg": "CCR", "ctemp": 238, "fur": "1호기", "pre": 104, "heat": 48, "sock": 38, "thick": 3.04, "sw": 1253, "hw": 1248, "ratio": 0.4, "hr": "2025-09-06", "ap": "2공장", "shift": "C", "apd": "2025-09-16", "event": "AP 2공장 8/19~9/21", "p": 0.0028, "y": 0}, {"id": "A711144", "cast": "2025-09-02", "sm": "2공장", "steel": "Other", "df": 71.0, "wait": 8, "chg": "CCR", "ctemp": 30, "fur": "1호기", "pre": 92, "heat": 62, "sock": 51, "thick": 3.01, "sw": 1020, "hw": 1028, "ratio": -0.8, "hr": "2025-09-10", "ap": "2공장", "shift": "B", "apd": "2025-09-16", "event": "AP 2공장 8/19~9/21", "p": 0.0091, "y": 1}, {"id": "B712634", "cast": "2025-09-11", "sm": "1공장", "steel": "Other", "df": 77.0, "wait": 0, "chg": "HCR", "ctemp": 566, "fur": "4호기", "pre": 81, "heat": 67, "sock": 140, "thick": 3.01, "sw": 1249, "hw": 1257, "ratio": -0.6, "hr": "2025-09-11", "ap": "1공장", "shift": "A", "apd": "2025-09-16", "event": "", "p": 0.0012, "y": 0}, {"id": "Y707854", "cast": "2025-09-08", "sm": "1공장", "steel": "RZ1", "df": 80.0, "wait": 2, "chg": "CCR", "ctemp": 30, "fur": "4호기", "pre": 92, "heat": 39, "sock": 42, "thick": 3.24, "sw": 1029, "hw": 1041, "ratio": -1.2, "hr": "2025-09-10", "ap": "2공장", "shift": "A", "apd": "2025-09-16", "event": "AP 2공장 8/19~9/21", "p": 0.0059, "y": 1}, {"id": "Y710704", "cast": "2025-09-11", "sm": "1공장", "steel": "RJ2", "df": 59.0, "wait": 1, "chg": "HCR", "ctemp": 426, "fur": "3호기", "pre": 83, "heat": 56, "sock": 39, "thick": 3.24, "sw": 1253, "hw": 1248, "ratio": 0.4, "hr": "2025-09-12", "ap": "2공장", "shift": "C", "apd": "2025-09-16", "event": "AP 2공장 8/19~9/21", "p": 0.0029, "y": 0}, {"id": "Y712444", "cast": "2025-09-08", "sm": "1공장", "steel": "RJ1", "df": 75.0, "wait": 4, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 121, "heat": 59, "sock": 42, "thick": 3.04, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-12", "ap": "2공장", "shift": "D", "apd": "2025-09-16", "event": "AP 2공장 8/19~9/21", "p": 0.0105, "y": 0}, {"id": "A710824", "cast": "2025-09-09", "sm": "1공장", "steel": "RZ6", "df": 76.0, "wait": 1, "chg": "CCR", "ctemp": 194, "fur": "3호기", "pre": 109, "heat": 45, "sock": 56, "thick": 3.16, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-10", "ap": "2공장", "shift": "B", "apd": "2025-09-17", "event": "AP 2공장 8/19~9/21", "p": 0.0134, "y": 0}, {"id": "A717214", "cast": "2025-09-12", "sm": "2공장", "steel": "RJ1", "df": 68.0, "wait": 1, "chg": "HCR", "ctemp": 418, "fur": "4호기", "pre": 71, "heat": 71, "sock": 44, "thick": 3.04, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-13", "ap": "1공장", "shift": "B", "apd": "2025-09-17", "event": "", "p": 0.003, "y": 0}, {"id": "A717304", "cast": "2025-09-12", "sm": "2공장", "steel": "RJ1", "df": 79.0, "wait": 1, "chg": "HCR", "ctemp": 456, "fur": "3호기", "pre": 95, "heat": 65, "sock": 38, "thick": 3.04, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-13", "ap": "1공장", "shift": "C", "apd": "2025-09-17", "event": "", "p": 0.0012, "y": 0}, {"id": "A692804", "cast": "2025-09-01", "sm": "2공장", "steel": "RJ1", "df": 74.0, "wait": 1, "chg": "CCR", "ctemp": 248, "fur": "3호기", "pre": 122, "heat": 42, "sock": 59, "thick": 2.92, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-02", "ap": "2공장", "shift": "A", "apd": "2025-09-18", "event": "AP 2공장 8/19~9/21", "p": 0.0088, "y": 0}, {"id": "A713444", "cast": "2025-09-11", "sm": "1공장", "steel": "RZ6", "df": 77.0, "wait": 1, "chg": "CCR", "ctemp": 30, "fur": "2호기", "pre": 77, "heat": 60, "sock": 54, "thick": 3.46, "sw": 1249, "hw": 1248, "ratio": 0.1, "hr": "2025-09-12", "ap": "2공장", "shift": "B", "apd": "2025-09-18", "event": "AP 2공장 8/19~9/21", "p": 0.0172, "y": 1}, {"id": "Y712584", "cast": "2025-09-12", "sm": "1공장", "steel": "RZ1", "df": 76.0, "wait": 1, "chg": "HCR", "ctemp": 354, "fur": "1호기", "pre": 76, "heat": 51, "sock": 64, "thick": 5.07, "sw": 1244, "hw": 1248, "ratio": -0.3, "hr": "2025-09-13", "ap": "1공장", "shift": "B", "apd": "2025-09-18", "event": "", "p": 0.0049, "y": 0}, {"id": "A702384", "cast": "2025-08-25", "sm": "2공장", "steel": "RJ1", "df": 80.0, "wait": 22, "chg": "CCR", "ctemp": 281, "fur": "1호기", "pre": 108, "heat": 83, "sock": 79, "thick": 4.03, "sw": 1104, "hw": 978, "ratio": 11.4, "hr": "2025-09-16", "ap": "2공장", "shift": "C", "apd": "2025-09-19", "event": "AP 2공장 8/19~9/21", "p": 0.737, "y": 1}, {"id": "A718924", "cast": "2025-09-11", "sm": "2공장", "steel": "RJ1", "df": 71.0, "wait": 3, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 79, "heat": 51, "sock": 48, "thick": 3.04, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-14", "ap": "1공장", "shift": "D", "apd": "2025-09-19", "event": "", "p": 0.0139, "y": 0}, {"id": "A720354", "cast": "2025-09-14", "sm": "1공장", "steel": "Other", "df": 78.0, "wait": 1, "chg": "HCR", "ctemp": 357, "fur": "4호기", "pre": 84, "heat": 70, "sock": 47, "thick": 3.01, "sw": 1249, "hw": 1257, "ratio": -0.6, "hr": "2025-09-15", "ap": "1공장", "shift": "D", "apd": "2025-09-19", "event": "", "p": 0.0048, "y": 0}, {"id": "B690574", "cast": "2025-08-31", "sm": "2공장", "steel": "Other", "df": 77.0, "wait": 1, "chg": "HCR", "ctemp": 352, "fur": "4호기", "pre": 93, "heat": 46, "sock": 56, "thick": 3.21, "sw": 1257, "hw": 1257, "ratio": 0.0, "hr": "2025-09-01", "ap": "1공장", "shift": "B", "apd": "2025-09-19", "event": "", "p": 0.0056, "y": 0}, {"id": "B714634", "cast": "2025-09-11", "sm": "1공장", "steel": "RJ1", "df": 74.0, "wait": 1, "chg": "CCR", "ctemp": 30, "fur": "2호기", "pre": 79, "heat": 50, "sock": 61, "thick": 5.07, "sw": 1249, "hw": 1248, "ratio": 0.1, "hr": "2025-09-12", "ap": "1공장", "shift": "D", "apd": "2025-09-19", "event": "", "p": 0.0079, "y": 0}, {"id": "A724014", "cast": "2025-09-14", "sm": "1공장", "steel": "RJ1", "df": 71.0, "wait": 2, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 84, "heat": 52, "sock": 66, "thick": 4.06, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-16", "ap": "1공장", "shift": "B", "apd": "2025-09-20", "event": "", "p": 0.0066, "y": 1}, {"id": "A724024", "cast": "2025-09-14", "sm": "1공장", "steel": "RJ1", "df": 71.0, "wait": 2, "chg": "CCR", "ctemp": 30, "fur": "2호기", "pre": 89, "heat": 50, "sock": 66, "thick": 4.06, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-16", "ap": "1공장", "shift": "B", "apd": "2025-09-20", "event": "", "p": 0.0049, "y": 1}, {"id": "A726664", "cast": "2025-09-16", "sm": "1공장", "steel": "RJ2", "df": 72.0, "wait": 1, "chg": "HCR", "ctemp": 401, "fur": "2호기", "pre": 73, "heat": 68, "sock": 35, "thick": 3.55, "sw": 1253, "hw": 1248, "ratio": 0.4, "hr": "2025-09-17", "ap": "1공장", "shift": "D", "apd": "2025-09-20", "event": "", "p": 0.0039, "y": 0}, {"id": "Y708794", "cast": "2025-09-10", "sm": "2공장", "steel": "RZ6", "df": 74.0, "wait": 1, "chg": "HCR", "ctemp": 305, "fur": "2호기", "pre": 115, "heat": 47, "sock": 39, "thick": 3.16, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-11", "ap": "2공장", "shift": "B", "apd": "2025-09-20", "event": "AP 2공장 8/19~9/21", "p": 0.0031, "y": 0}, {"id": "Y713104", "cast": "2025-09-12", "sm": "2공장", "steel": "RJ1", "df": 67.0, "wait": 1, "chg": "CCR", "ctemp": 231, "fur": "1호기", "pre": 102, "heat": 37, "sock": 40, "thick": 3.04, "sw": 1235, "hw": 1240, "ratio": -0.4, "hr": "2025-09-13", "ap": "2공장", "shift": "B", "apd": "2025-09-20", "event": "AP 2공장 8/19~9/21", "p": 0.0794, "y": 0}, {"id": "Y714634", "cast": "2025-09-12", "sm": "2공장", "steel": "RJ1", "df": 71.0, "wait": 1, "chg": "HCR", "ctemp": 471, "fur": "4호기", "pre": 68, "heat": 64, "sock": 56, "thick": 4.06, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-13", "ap": "1공장", "shift": "B", "apd": "2025-09-20", "event": "", "p": 0.0006, "y": 0}, {"id": "Y716324", "cast": "2025-09-13", "sm": "2공장", "steel": "RJ1", "df": 73.0, "wait": 1, "chg": "HCR", "ctemp": 454, "fur": "1호기", "pre": 79, "heat": 73, "sock": 37, "thick": 3.04, "sw": 1246, "hw": 1248, "ratio": -0.2, "hr": "2025-09-14", "ap": "1공장", "shift": "D", "apd": "2025-09-20", "event": "", "p": 0.0011, "y": 0}, {"id": "Y717554", "cast": "2025-09-14", "sm": "1공장", "steel": "RJ2", "df": 75.0, "wait": 1, "chg": "CCR", "ctemp": 244, "fur": "3호기", "pre": 115, "heat": 52, "sock": 45, "thick": 3.04, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-15", "ap": "2공장", "shift": "D", "apd": "2025-09-20", "event": "AP 2공장 8/19~9/21", "p": 0.0045, "y": 0}, {"id": "A720674", "cast": "2025-09-14", "sm": "1공장", "steel": "RJ1", "df": 81.0, "wait": 1, "chg": "CCR", "ctemp": 296, "fur": "3호기", "pre": 95, "heat": 63, "sock": 38, "thick": 3.04, "sw": 1249, "hw": 1248, "ratio": 0.1, "hr": "2025-09-15", "ap": "1공장", "shift": "A", "apd": "2025-09-21", "event": "", "p": 0.006, "y": 0}, {"id": "A724454", "cast": "2025-09-15", "sm": "1공장", "steel": "RJ1", "df": 73.0, "wait": 1, "chg": "CCR", "ctemp": 261, "fur": "4호기", "pre": 70, "heat": 63, "sock": 49, "thick": 3.04, "sw": 1253, "hw": 1248, "ratio": 0.4, "hr": "2025-09-16", "ap": "1공장", "shift": "C", "apd": "2025-09-21", "event": "", "p": 0.0049, "y": 0}, {"id": "A726944", "cast": "2025-09-17", "sm": "1공장", "steel": "RJ1", "df": 71.0, "wait": 0, "chg": "HCR", "ctemp": 447, "fur": "2호기", "pre": 79, "heat": 48, "sock": 39, "thick": 4.06, "sw": 1030, "hw": 1028, "ratio": 0.2, "hr": "2025-09-17", "ap": "1공장", "shift": "A", "apd": "2025-09-21", "event": "", "p": 0.0007, "y": 0}, {"id": "B698084", "cast": "2025-06-20", "sm": "2공장", "steel": "RJ1", "df": 74.0, "wait": 76, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 82, "heat": 55, "sock": 45, "thick": 3.04, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-04", "ap": "1공장", "shift": "B", "apd": "2025-09-21", "event": "", "p": 0.0214, "y": 0}, {"id": "Y706914", "cast": "2025-09-08", "sm": "2공장", "steel": "RZ1", "df": 78.0, "wait": 2, "chg": "CCR", "ctemp": 164, "fur": "2호기", "pre": 103, "heat": 34, "sock": 51, "thick": 3.04, "sw": 1018, "hw": 1028, "ratio": -1.0, "hr": "2025-09-10", "ap": "2공장", "shift": "A", "apd": "2025-09-21", "event": "AP 2공장 8/19~9/21", "p": 0.0121, "y": 0}, {"id": "Y716634", "cast": "2025-09-13", "sm": "1공장", "steel": "RZ1", "df": 78.0, "wait": 1, "chg": "CCR", "ctemp": 266, "fur": "2호기", "pre": 106, "heat": 47, "sock": 48, "thick": 3.24, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-14", "ap": "2공장", "shift": "A", "apd": "2025-09-21", "event": "AP 2공장 8/19~9/21", "p": 0.0056, "y": 0}, {"id": "Y718024", "cast": "2025-09-14", "sm": "1공장", "steel": "RZ1", "df": 67.0, "wait": 1, "chg": "HCR", "ctemp": 599, "fur": "4호기", "pre": 73, "heat": 77, "sock": 33, "thick": 3.04, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-15", "ap": "1공장", "shift": "D", "apd": "2025-09-21", "event": "", "p": 0.0027, "y": 0}, {"id": "A705724", "cast": "2025-09-07", "sm": "2공장", "steel": "RJ1", "df": 70.0, "wait": 1, "chg": "CCR", "ctemp": 245, "fur": "4호기", "pre": 63, "heat": 52, "sock": 56, "thick": 4.94, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-08", "ap": "2공장", "shift": "D", "apd": "2025-09-22", "event": "AP 2공장 9/22~", "p": 0.0092, "y": 1}, {"id": "A705734", "cast": "2025-09-07", "sm": "2공장", "steel": "RJ1", "df": 70.0, "wait": 1, "chg": "HCR", "ctemp": 340, "fur": "3호기", "pre": 67, "heat": 48, "sock": 55, "thick": 4.94, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-08", "ap": "2공장", "shift": "D", "apd": "2025-09-22", "event": "AP 2공장 9/22~", "p": 0.0073, "y": 1}, {"id": "A706544", "cast": "2025-09-07", "sm": "2공장", "steel": "RJ2", "df": 60.0, "wait": 1, "chg": "HCR", "ctemp": 399, "fur": "2호기", "pre": 95, "heat": 53, "sock": 41, "thick": 3.04, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-08", "ap": "2공장", "shift": "C", "apd": "2025-09-22", "event": "AP 2공장 9/22~", "p": 0.0051, "y": 0}, {"id": "A728094", "cast": "2025-09-18", "sm": "2공장", "steel": "RJ1", "df": 76.0, "wait": 1, "chg": "CCR", "ctemp": 254, "fur": "4호기", "pre": 72, "heat": 71, "sock": 80, "thick": 5.07, "sw": 1253, "hw": 1248, "ratio": 0.4, "hr": "2025-09-19", "ap": "1공장", "shift": "A", "apd": "2025-09-22", "event": "", "p": 0.0073, "y": 1}, {"id": "A728474", "cast": "2025-09-18", "sm": "2공장", "steel": "Other", "df": 75.0, "wait": 1, "chg": "HCR", "ctemp": 372, "fur": "2호기", "pre": 97, "heat": 88, "sock": 36, "thick": 3.21, "sw": 1278, "hw": 1278, "ratio": 0.0, "hr": "2025-09-19", "ap": "1공장", "shift": "D", "apd": "2025-09-22", "event": "", "p": 0.0065, "y": 0}, {"id": "B698744", "cast": "2025-06-23", "sm": "2공장", "steel": "RJ1", "df": 79.0, "wait": 73, "chg": "CCR", "ctemp": 30, "fur": "4호기", "pre": 82, "heat": 55, "sock": 38, "thick": 3.04, "sw": 1020, "hw": 1028, "ratio": -0.8, "hr": "2025-09-04", "ap": "2공장", "shift": "B", "apd": "2025-09-22", "event": "AP 2공장 9/22~", "p": 0.0068, "y": 0}, {"id": "Y701714", "cast": "2025-05-04", "sm": "2공장", "steel": "Other", "df": 74.0, "wait": 126, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 89, "heat": 49, "sock": 36, "thick": 4.02, "sw": 1070, "hw": 1082, "ratio": -1.1, "hr": "2025-09-07", "ap": "2공장", "shift": "A", "apd": "2025-09-22", "event": "AP 2공장 9/22~", "p": 0.1069, "y": 0}, {"id": "Y724814", "cast": "2025-09-18", "sm": "1공장", "steel": "RJ1", "df": 72.0, "wait": 1, "chg": "HCR", "ctemp": 338, "fur": "4호기", "pre": 79, "heat": 71, "sock": 46, "thick": 3.04, "sw": 1016, "hw": 1028, "ratio": -1.2, "hr": "2025-09-19", "ap": "2공장", "shift": "C", "apd": "2025-09-22", "event": "AP 2공장 9/22~", "p": 0.003, "y": 0}, {"id": "Y725514", "cast": "2025-09-18", "sm": "1공장", "steel": "Other", "df": 70.0, "wait": 1, "chg": "HCR", "ctemp": 319, "fur": "3호기", "pre": 78, "heat": 49, "sock": 53, "thick": 4.02, "sw": 1271, "hw": 1258, "ratio": 1.0, "hr": "2025-09-19", "ap": "2공장", "shift": "D", "apd": "2025-09-22", "event": "AP 2공장 9/22~", "p": 0.0133, "y": 0}, {"id": "Y725554", "cast": "2025-09-18", "sm": "1공장", "steel": "Other", "df": 70.0, "wait": 1, "chg": "HCR", "ctemp": 473, "fur": "3호기", "pre": 77, "heat": 69, "sock": 36, "thick": 3.21, "sw": 1271, "hw": 1257, "ratio": 1.1, "hr": "2025-09-19", "ap": "1공장", "shift": "A", "apd": "2025-09-22", "event": "", "p": 0.0013, "y": 0}, {"id": "A705934", "cast": "2025-09-07", "sm": "2공장", "steel": "RJ2", "df": 77.0, "wait": 1, "chg": "HCR", "ctemp": 348, "fur": "3호기", "pre": 66, "heat": 65, "sock": 48, "thick": 3.55, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-08", "ap": "2공장", "shift": "C", "apd": "2025-09-23", "event": "AP 2공장 9/22~", "p": 0.0066, "y": 0}, {"id": "A713304", "cast": "2025-09-11", "sm": "1공장", "steel": "RZ6", "df": 76.0, "wait": 1, "chg": "CCR", "ctemp": 275, "fur": "4호기", "pre": 82, "heat": 64, "sock": 55, "thick": 3.46, "sw": 1249, "hw": 1248, "ratio": 0.1, "hr": "2025-09-12", "ap": "2공장", "shift": "C", "apd": "2025-09-23", "event": "AP 2공장 9/22~", "p": 0.011, "y": 1}, {"id": "A718444", "cast": "2025-09-13", "sm": "1공장", "steel": "RJ1", "df": 71.0, "wait": 1, "chg": "HCR", "ctemp": 312, "fur": "3호기", "pre": 106, "heat": 45, "sock": 49, "thick": 3.16, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-14", "ap": "2공장", "shift": "D", "apd": "2025-09-23", "event": "AP 2공장 9/22~", "p": 0.0024, "y": 1}, {"id": "A718454", "cast": "2025-09-13", "sm": "1공장", "steel": "RJ1", "df": 71.0, "wait": 1, "chg": "HCR", "ctemp": 312, "fur": "2호기", "pre": 111, "heat": 46, "sock": 44, "thick": 3.16, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-14", "ap": "2공장", "shift": "D", "apd": "2025-09-23", "event": "AP 2공장 9/22~", "p": 0.0021, "y": 1}, {"id": "A722044", "cast": "2025-09-14", "sm": "2공장", "steel": "RZ6", "df": 78.0, "wait": 1, "chg": "CCR", "ctemp": 283, "fur": "1호기", "pre": 89, "heat": 53, "sock": 39, "thick": 3.16, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-15", "ap": "2공장", "shift": "D", "apd": "2025-09-23", "event": "AP 2공장 9/22~", "p": 0.0043, "y": 0}, {"id": "A722054", "cast": "2025-09-14", "sm": "2공장", "steel": "RZ6", "df": 78.0, "wait": 1, "chg": "HCR", "ctemp": 336, "fur": "4호기", "pre": 81, "heat": 53, "sock": 39, "thick": 3.16, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-15", "ap": "2공장", "shift": "D", "apd": "2025-09-23", "event": "AP 2공장 9/22~", "p": 0.0054, "y": 0}, {"id": "A732624", "cast": "2025-09-11", "sm": "2공장", "steel": "RZ6", "df": 71.0, "wait": 10, "chg": "CCR", "ctemp": 30, "fur": "2호기", "pre": 89, "heat": 78, "sock": 36, "thick": 3.55, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-21", "ap": "1공장", "shift": "D", "apd": "2025-09-23", "event": "", "p": 0.0338, "y": 1}, {"id": "B702204", "cast": "2025-09-05", "sm": "1공장", "steel": "RJ1", "df": 71.0, "wait": 1, "chg": "HCR", "ctemp": 316, "fur": "2호기", "pre": 82, "heat": 60, "sock": 42, "thick": 3.21, "sw": 1249, "hw": 1247, "ratio": 0.2, "hr": "2025-09-06", "ap": "1공장", "shift": "D", "apd": "2025-09-23", "event": "", "p": 0.0081, "y": 0}, {"id": "B715584", "cast": "2025-09-11", "sm": "2공장", "steel": "Other", "df": 72.0, "wait": 1, "chg": "CCR", "ctemp": 205, "fur": "3호기", "pre": 82, "heat": 49, "sock": 50, "thick": 4.02, "sw": 1029, "hw": 1038, "ratio": -0.9, "hr": "2025-09-12", "ap": "1공장", "shift": "C", "apd": "2025-09-23", "event": "", "p": 0.0093, "y": 0}, {"id": "Y723454", "cast": "2025-09-17", "sm": "2공장", "steel": "RZ1", "df": 71.0, "wait": 1, "chg": "CCR", "ctemp": 260, "fur": "1호기", "pre": 89, "heat": 50, "sock": 47, "thick": 3.04, "sw": 1030, "hw": 1041, "ratio": -1.1, "hr": "2025-09-18", "ap": "2공장", "shift": "D", "apd": "2025-09-23", "event": "AP 2공장 9/22~", "p": 0.0037, "y": 0}, {"id": "A702944", "cast": "2025-08-25", "sm": "2공장", "steel": "RJ1", "df": 81.0, "wait": 24, "chg": "CCR", "ctemp": 30, "fur": "2호기", "pre": 84, "heat": 67, "sock": 69, "thick": 4.49, "sw": 1192, "hw": 1069, "ratio": 10.3, "hr": "2025-09-18", "ap": "2공장", "shift": "C", "apd": "2025-09-24", "event": "AP 2공장 9/22~", "p": 0.7386, "y": 1}, {"id": "A726254", "cast": "2025-09-16", "sm": "2공장", "steel": "RJ1", "df": 74.0, "wait": 1, "chg": "CCR", "ctemp": 224, "fur": "3호기", "pre": 74, "heat": 46, "sock": 41, "thick": 4.06, "sw": 1016, "hw": 1028, "ratio": -1.2, "hr": "2025-09-17", "ap": "2공장", "shift": "A", "apd": "2025-09-24", "event": "AP 2공장 9/22~", "p": 0.0242, "y": 0}, {"id": "A730404", "cast": "2025-09-17", "sm": "2공장", "steel": "RJ1", "df": 64.0, "wait": 3, "chg": "CCR", "ctemp": 30, "fur": "2호기", "pre": 256, "heat": 83, "sock": 35, "thick": 3.04, "sw": 1261, "hw": 1261, "ratio": 0.0, "hr": "2025-09-20", "ap": "1공장", "shift": "B", "apd": "2025-09-24", "event": "", "p": 0.0113, "y": 1}, {"id": "B702814", "cast": "2025-09-05", "sm": "1공장", "steel": "Other", "df": 76.0, "wait": 1, "chg": "HCR", "ctemp": 319, "fur": "4호기", "pre": 77, "heat": 50, "sock": 52, "thick": 4.02, "sw": 1249, "hw": 1247, "ratio": 0.2, "hr": "2025-09-06", "ap": "1공장", "shift": "A", "apd": "2025-09-24", "event": "", "p": 0.0089, "y": 0}, {"id": "Y696814", "cast": "2025-09-01", "sm": "1공장", "steel": "RJ1", "df": 77.0, "wait": 17, "chg": "CCR", "ctemp": 188, "fur": "3호기", "pre": 80, "heat": 60, "sock": 61, "thick": 4.2, "sw": 1189, "hw": 1081, "ratio": 9.1, "hr": "2025-09-18", "ap": "2공장", "shift": "A", "apd": "2025-09-24", "event": "AP 2공장 9/22~", "p": 0.5326, "y": 1}, {"id": "Y717624", "cast": "2025-09-14", "sm": "1공장", "steel": "RZ1", "df": 77.0, "wait": 1, "chg": "HCR", "ctemp": 350, "fur": "4호기", "pre": 115, "heat": 51, "sock": 44, "thick": 3.24, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-15", "ap": "2공장", "shift": "D", "apd": "2025-09-24", "event": "AP 2공장 9/22~", "p": 0.0027, "y": 0}, {"id": "Y720814", "cast": "2025-09-16", "sm": "2공장", "steel": "RJ1", "df": 70.0, "wait": 1, "chg": "HCR", "ctemp": 308, "fur": "1호기", "pre": 86, "heat": 47, "sock": 84, "thick": 3.55, "sw": 1246, "hw": 1248, "ratio": -0.2, "hr": "2025-09-17", "ap": "1공장", "shift": "B", "apd": "2025-09-24", "event": "", "p": 0.0122, "y": 1}, {"id": "Y721714", "cast": "2025-09-16", "sm": "2공장", "steel": "RZ1", "df": 77.0, "wait": 2, "chg": "CCR", "ctemp": 162, "fur": "2호기", "pre": 91, "heat": 58, "sock": 58, "thick": 4.06, "sw": 1240, "hw": 1248, "ratio": -0.6, "hr": "2025-09-18", "ap": "1공장", "shift": "B", "apd": "2025-09-24", "event": "", "p": 0.0154, "y": 0}, {"id": "Y721974", "cast": "2025-09-17", "sm": "2공장", "steel": "RZ1", "df": 69.0, "wait": 1, "chg": "CCR", "ctemp": 229, "fur": "4호기", "pre": 91, "heat": 61, "sock": 50, "thick": 3.04, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-18", "ap": "1공장", "shift": "D", "apd": "2025-09-24", "event": "", "p": 0.0077, "y": 0}, {"id": "A701814", "cast": "2025-08-26", "sm": "2공장", "steel": "Other", "df": 73.0, "wait": 26, "chg": "CCR", "ctemp": 30, "fur": "1호기", "pre": 101, "heat": 40, "sock": 50, "thick": 4.47, "sw": 1186, "hw": 1064, "ratio": 10.3, "hr": "2025-09-21", "ap": "2공장", "shift": "D", "apd": "2025-09-25", "event": "AP 2공장 9/22~", "p": 0.6509, "y": 1}, {"id": "A732994", "cast": "2025-09-20", "sm": "1공장", "steel": "RJ1", "df": 71.0, "wait": 1, "chg": "HCR", "ctemp": 325, "fur": "4호기", "pre": 114, "heat": 42, "sock": 45, "thick": 4.06, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-21", "ap": "1공장", "shift": "A", "apd": "2025-09-25", "event": "", "p": 0.0019, "y": 0}, {"id": "A735994", "cast": "2025-09-17", "sm": "1공장", "steel": "RZ6", "df": 74.0, "wait": 5, "chg": "CCR", "ctemp": 30, "fur": "4호기", "pre": 92, "heat": 48, "sock": 40, "thick": 3.16, "sw": 1030, "hw": 1028, "ratio": 0.2, "hr": "2025-09-22", "ap": "2공장", "shift": "B", "apd": "2025-09-25", "event": "AP 2공장 9/22~", "p": 0.0196, "y": 1}, {"id": "Y725464", "cast": "2025-09-18", "sm": "1공장", "steel": "Other", "df": 75.0, "wait": 1, "chg": "HCR", "ctemp": 468, "fur": "4호기", "pre": 95, "heat": 49, "sock": 46, "thick": 3.21, "sw": 1271, "hw": 1257, "ratio": 1.1, "hr": "2025-09-19", "ap": "1공장", "shift": "A", "apd": "2025-09-25", "event": "", "p": 0.0017, "y": 0}, {"id": "Y732784", "cast": "2025-09-15", "sm": "2공장", "steel": "RJ1", "df": 75.0, "wait": 7, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 97, "heat": 57, "sock": 36, "thick": 4.06, "sw": 1253, "hw": 1248, "ratio": 0.4, "hr": "2025-09-22", "ap": "1공장", "shift": "B", "apd": "2025-09-25", "event": "", "p": 0.0199, "y": 0}, {"id": "Z729044", "cast": "2025-09-21", "sm": "1공장", "steel": "RJ1", "df": 70.0, "wait": 1, "chg": "HCR", "ctemp": 334, "fur": "4호기", "pre": 74, "heat": 53, "sock": 63, "thick": 3.55, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-22", "ap": "1공장", "shift": "C", "apd": "2025-09-25", "event": "", "p": 0.0062, "y": 0}, {"id": "Z729144", "cast": "2025-09-21", "sm": "1공장", "steel": "RJ1", "df": 84.0, "wait": 1, "chg": "CCR", "ctemp": 184, "fur": "2호기", "pre": 71, "heat": 75, "sock": 50, "thick": 3.55, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-22", "ap": "1공장", "shift": "C", "apd": "2025-09-25", "event": "", "p": 0.0093, "y": 0}, {"id": "Z730804", "cast": "2025-09-22", "sm": "2공장", "steel": "RZ1", "df": 73.0, "wait": 1, "chg": "HCR", "ctemp": 428, "fur": "4호기", "pre": 119, "heat": 47, "sock": 50, "thick": 3.04, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-23", "ap": "2공장", "shift": "D", "apd": "2025-09-25", "event": "AP 2공장 9/22~", "p": 0.0017, "y": 0}, {"id": "Z731324", "cast": "2025-09-20", "sm": "2공장", "steel": "RZ1", "df": 79.0, "wait": 3, "chg": "CCR", "ctemp": 30, "fur": "4호기", "pre": 80, "heat": 61, "sock": 37, "thick": 2.95, "sw": 1240, "hw": 1248, "ratio": -0.6, "hr": "2025-09-23", "ap": "2공장", "shift": "D", "apd": "2025-09-25", "event": "AP 2공장 9/22~", "p": 0.027, "y": 0}, {"id": "Z731624", "cast": "2025-09-20", "sm": "2공장", "steel": "RZ1", "df": 76.0, "wait": 3, "chg": "CCR", "ctemp": 30, "fur": "2호기", "pre": 103, "heat": 50, "sock": 38, "thick": 2.95, "sw": 1240, "hw": 1248, "ratio": -0.6, "hr": "2025-09-23", "ap": "2공장", "shift": "D", "apd": "2025-09-25", "event": "AP 2공장 9/22~", "p": 0.0241, "y": 0}, {"id": "A680124", "cast": "2025-08-25", "sm": "1공장", "steel": "RZ1", "df": 83.0, "wait": 19, "chg": "CCR", "ctemp": 30, "fur": "4호기", "pre": 124, "heat": 64, "sock": 90, "thick": 4.47, "sw": 1269, "hw": 1164, "ratio": 8.3, "hr": "2025-09-13", "ap": "1공장", "shift": "A", "apd": "2025-09-26", "event": "", "p": 0.218, "y": 1}, {"id": "A681704", "cast": "2025-08-28", "sm": "2공장", "steel": "RJ1", "df": 84.0, "wait": 24, "chg": "CCR", "ctemp": 285, "fur": "2호기", "pre": 76, "heat": 73, "sock": 68, "thick": 3.71, "sw": 1086, "hw": 945, "ratio": 13.0, "hr": "2025-09-21", "ap": "2공장", "shift": "B", "apd": "2025-09-26", "event": "AP 2공장 9/22~", "p": 0.8827, "y": 1}, {"id": "A701204", "cast": "2025-09-05", "sm": "2공장", "steel": "RJ1", "df": 80.0, "wait": 1, "chg": "HCR", "ctemp": 381, "fur": "3호기", "pre": 105, "heat": 44, "sock": 40, "thick": 3.04, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-06", "ap": "2공장", "shift": "D", "apd": "2025-09-26", "event": "AP 2공장 9/22~", "p": 0.0061, "y": 0}, {"id": "A701444", "cast": "2025-09-06", "sm": "1공장", "steel": "RJ1", "df": 81.0, "wait": 0, "chg": "HCR", "ctemp": 520, "fur": "3호기", "pre": 111, "heat": 44, "sock": 44, "thick": 3.04, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-06", "ap": "2공장", "shift": "D", "apd": "2025-09-26", "event": "AP 2공장 9/22~", "p": 0.0016, "y": 0}, {"id": "A732884", "cast": "2025-09-20", "sm": "1공장", "steel": "Other", "df": 72.0, "wait": 1, "chg": "HCR", "ctemp": 432, "fur": "3호기", "pre": 109, "heat": 49, "sock": 38, "thick": 4.02, "sw": 1029, "hw": 1038, "ratio": -0.9, "hr": "2025-09-21", "ap": "1공장", "shift": "A", "apd": "2025-09-26", "event": "", "p": 0.0011, "y": 0}, {"id": "B717524", "cast": "2025-09-12", "sm": "1공장", "steel": "RJ2", "df": 71.0, "wait": 11, "chg": "CCR", "ctemp": 30, "fur": "1호기", "pre": 146, "heat": 47, "sock": 49, "thick": 3.04, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-23", "ap": "2공장", "shift": "B", "apd": "2025-09-26", "event": "AP 2공장 9/22~", "p": 0.0038, "y": 1}, {"id": "B717564", "cast": "2025-09-12", "sm": "1공장", "steel": "RJ2", "df": 71.0, "wait": 11, "chg": "CCR", "ctemp": 30, "fur": "1호기", "pre": 142, "heat": 48, "sock": 50, "thick": 3.04, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-23", "ap": "2공장", "shift": "B", "apd": "2025-09-26", "event": "AP 2공장 9/22~", "p": 0.0038, "y": 1}, {"id": "B717604", "cast": "2025-09-17", "sm": "1공장", "steel": "RZ6", "df": 74.5, "wait": 6, "chg": "CCR", "ctemp": 30, "fur": "1호기", "pre": 134, "heat": 58, "sock": 48, "thick": 3.16, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-23", "ap": "2공장", "shift": "B", "apd": "2025-09-26", "event": "AP 2공장 9/22~", "p": 0.0137, "y": 1}, {"id": "B717764", "cast": "2025-09-19", "sm": "1공장", "steel": "RZ6", "df": 69.0, "wait": 4, "chg": "CCR", "ctemp": 30, "fur": "1호기", "pre": 153, "heat": 53, "sock": 57, "thick": 3.46, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-23", "ap": "2공장", "shift": "B", "apd": "2025-09-26", "event": "AP 2공장 9/22~", "p": 0.0233, "y": 1}, {"id": "B718294", "cast": "2025-09-10", "sm": "2공장", "steel": "RZ1", "df": 69.0, "wait": 13, "chg": "CCR", "ctemp": 30, "fur": "2호기", "pre": 82, "heat": 63, "sock": 43, "thick": 3.04, "sw": 1244, "hw": 1240, "ratio": 0.3, "hr": "2025-09-23", "ap": "2공장", "shift": "D", "apd": "2025-09-26", "event": "AP 2공장 9/22~", "p": 0.0277, "y": 1}, {"id": "B718554", "cast": "2025-09-17", "sm": "2공장", "steel": "RJ1", "df": 74.0, "wait": 6, "chg": "CCR", "ctemp": 30, "fur": "1호기", "pre": 93, "heat": 55, "sock": 43, "thick": 4.06, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-23", "ap": "2공장", "shift": "D", "apd": "2025-09-26", "event": "AP 2공장 9/22~", "p": 0.0079, "y": 1}, {"id": "B718584", "cast": "2025-09-17", "sm": "2공장", "steel": "RJ1", "df": 77.0, "wait": 6, "chg": "CCR", "ctemp": 30, "fur": "2호기", "pre": 94, "heat": 55, "sock": 42, "thick": 4.06, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-23", "ap": "2공장", "shift": "D", "apd": "2025-09-26", "event": "AP 2공장 9/22~", "p": 0.0128, "y": 1}, {"id": "B718594", "cast": "2025-09-17", "sm": "2공장", "steel": "RJ1", "df": 77.0, "wait": 6, "chg": "CCR", "ctemp": 30, "fur": "1호기", "pre": 103, "heat": 52, "sock": 42, "thick": 4.06, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-23", "ap": "2공장", "shift": "D", "apd": "2025-09-26", "event": "AP 2공장 9/22~", "p": 0.0101, "y": 0}, {"id": "C676904", "cast": "2025-09-21", "sm": "1공장", "steel": "RJ1", "df": 79.0, "wait": 3, "chg": "CCR", "ctemp": 30, "fur": "1호기", "pre": 71, "heat": 75, "sock": 40, "thick": 3.04, "sw": 1247, "hw": 1248, "ratio": -0.1, "hr": "2025-09-24", "ap": "1공장", "shift": "D", "apd": "2025-09-26", "event": "", "p": 0.0054, "y": 0}, {"id": "C677334", "cast": "2025-09-12", "sm": "2공장", "steel": "RJ2", "df": 76.0, "wait": 12, "chg": "CCR", "ctemp": 30, "fur": "4호기", "pre": 104, "heat": 55, "sock": 38, "thick": 3.04, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-24", "ap": "2공장", "shift": "C", "apd": "2025-09-26", "event": "AP 2공장 9/22~", "p": 0.0128, "y": 0}, {"id": "C677724", "cast": "2025-09-12", "sm": "1공장", "steel": "RJ2", "df": 77.0, "wait": 12, "chg": "CCR", "ctemp": 30, "fur": "2호기", "pre": 81, "heat": 57, "sock": 53, "thick": 3.55, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-24", "ap": "1공장", "shift": "C", "apd": "2025-09-26", "event": "", "p": 0.0168, "y": 0}, {"id": "Y727004", "cast": "2025-09-19", "sm": "2공장", "steel": "RZ1", "df": 73.0, "wait": 1, "chg": "HCR", "ctemp": 352, "fur": "1호기", "pre": 65, "heat": 52, "sock": 48, "thick": 5.07, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-20", "ap": "1공장", "shift": "B", "apd": "2025-09-26", "event": "", "p": 0.0042, "y": 0}, {"id": "Y732704", "cast": "2025-09-15", "sm": "1공장", "steel": "RJ1", "df": 73.0, "wait": 7, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 108, "heat": 49, "sock": 38, "thick": 3.55, "sw": 1248, "hw": 1248, "ratio": 0.0, "hr": "2025-09-22", "ap": "1공장", "shift": "B", "apd": "2025-09-26", "event": "", "p": 0.0124, "y": 1}, {"id": "Z730014", "cast": "2025-09-22", "sm": "1공장", "steel": "RJ1", "df": 75.0, "wait": 1, "chg": "CCR", "ctemp": 225, "fur": "3호기", "pre": 67, "heat": 47, "sock": 86, "thick": 4.94, "sw": 1253, "hw": 1248, "ratio": 0.4, "hr": "2025-09-23", "ap": "2공장", "shift": "A", "apd": "2025-09-26", "event": "AP 2공장 9/22~", "p": 0.0055, "y": 0}, {"id": "Z731834", "cast": "2025-09-21", "sm": "2공장", "steel": "RZ1", "df": 75.0, "wait": 2, "chg": "CCR", "ctemp": 30, "fur": "1호기", "pre": 90, "heat": 50, "sock": 40, "thick": 2.95, "sw": 1240, "hw": 1248, "ratio": -0.6, "hr": "2025-09-23", "ap": "1공장", "shift": "D", "apd": "2025-09-26", "event": "", "p": 0.0126, "y": 0}, {"id": "A730444", "cast": "2025-09-15", "sm": "2공장", "steel": "RJ1", "df": 76.0, "wait": 11, "chg": "CCR", "ctemp": 278, "fur": "4호기", "pre": 87, "heat": 47, "sock": 65, "thick": 3.44, "sw": 1098, "hw": 974, "ratio": 11.3, "hr": "2025-09-26", "ap": "1공장", "shift": "B", "apd": "2025-09-27", "event": "", "p": 0.8075, "y": 1}, {"id": "A738214", "cast": "2025-09-22", "sm": "2공장", "steel": "RJ1", "df": 75.0, "wait": 1, "chg": "HCR", "ctemp": 307, "fur": "2호기", "pre": 127, "heat": 44, "sock": 61, "thick": 4.06, "sw": 1026, "hw": 1028, "ratio": -0.2, "hr": "2025-09-23", "ap": "1공장", "shift": "D", "apd": "2025-09-27", "event": "", "p": 0.0071, "y": 0}, {"id": "C678414", "cast": "2025-09-11", "sm": "2공장", "steel": "RJ1", "df": 72.0, "wait": 13, "chg": "CCR", "ctemp": 30, "fur": "2호기", "pre": 87, "heat": 56, "sock": 38, "thick": 3.16, "sw": 1029, "hw": 1041, "ratio": -1.2, "hr": "2025-09-24", "ap": "2공장", "shift": "A", "apd": "2025-09-27", "event": "AP 2공장 9/22~", "p": 0.0089, "y": 0}, {"id": "Y732504", "cast": "2025-09-16", "sm": "2공장", "steel": "RJ2", "df": 68.0, "wait": 6, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 77, "heat": 68, "sock": 46, "thick": 3.24, "sw": 1240, "hw": 1248, "ratio": -0.6, "hr": "2025-09-22", "ap": "2공장", "shift": "B", "apd": "2025-09-27", "event": "AP 2공장 9/22~", "p": 0.0372, "y": 1}, {"id": "Y735234", "cast": "2025-09-15", "sm": "2공장", "steel": "RJ1", "df": 79.0, "wait": 10, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 75, "heat": 54, "sock": 72, "thick": 4.06, "sw": 1253, "hw": 1248, "ratio": 0.4, "hr": "2025-09-25", "ap": "1공장", "shift": "D", "apd": "2025-09-27", "event": "", "p": 0.0204, "y": 0}, {"id": "Z730194", "cast": "2025-09-21", "sm": "2공장", "steel": "RJ2", "df": 74.0, "wait": 2, "chg": "HCR", "ctemp": 349, "fur": "2호기", "pre": 70, "heat": 55, "sock": 77, "thick": 3.04, "sw": 1253, "hw": 1261, "ratio": -0.6, "hr": "2025-09-23", "ap": "1공장", "shift": "C", "apd": "2025-09-27", "event": "", "p": 0.0042, "y": 0}, {"id": "Z731154", "cast": "2025-09-22", "sm": "1공장", "steel": "RJ1", "df": 79.0, "wait": 1, "chg": "HCR", "ctemp": 379, "fur": "1호기", "pre": 73, "heat": 51, "sock": 58, "thick": 3.55, "sw": 1253, "hw": 1248, "ratio": 0.4, "hr": "2025-09-23", "ap": "1공장", "shift": "C", "apd": "2025-09-27", "event": "", "p": 0.0029, "y": 0}, {"id": "Z732794", "cast": "2025-09-20", "sm": "1공장", "steel": "RJ2", "df": 65.0, "wait": 4, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 116, "heat": 63, "sock": 40, "thick": 3.55, "sw": 1240, "hw": 1248, "ratio": -0.6, "hr": "2025-09-24", "ap": "1공장", "shift": "B", "apd": "2025-09-27", "event": "", "p": 0.0272, "y": 0}, {"id": "Z732944", "cast": "2025-09-19", "sm": "1공장", "steel": "Other", "df": 69.0, "wait": 5, "chg": "CCR", "ctemp": 30, "fur": "4호기", "pre": 129, "heat": 47, "sock": 36, "thick": 3.01, "sw": 1020, "hw": 1028, "ratio": -0.8, "hr": "2025-09-24", "ap": "2공장", "shift": "B", "apd": "2025-09-27", "event": "AP 2공장 9/22~", "p": 0.0197, "y": 0}, {"id": "A701774", "cast": "2025-08-26", "sm": "2공장", "steel": "Other", "df": 70.0, "wait": 24, "chg": "CCR", "ctemp": 30, "fur": "1호기", "pre": 112, "heat": 54, "sock": 74, "thick": 3.34, "sw": 1205, "hw": 1105, "ratio": 8.3, "hr": "2025-09-19", "ap": "2공장", "shift": "D", "apd": "2025-09-28", "event": "AP 2공장 9/22~", "p": 0.6233, "y": 1}, {"id": "A730314", "cast": "2025-09-17", "sm": "2공장", "steel": "RJ1", "df": 71.0, "wait": 9, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 91, "heat": 57, "sock": 59, "thick": 3.7, "sw": 1199, "hw": 1080, "ratio": 9.9, "hr": "2025-09-26", "ap": "1공장", "shift": "B", "apd": "2025-09-28", "event": "", "p": 0.5106, "y": 1}, {"id": "A734714", "cast": "2025-09-21", "sm": "2공장", "steel": "Other", "df": 74.0, "wait": 1, "chg": "HCR", "ctemp": 332, "fur": "3호기", "pre": 74, "heat": 127, "sock": 45, "thick": 3.01, "sw": 1257, "hw": 1257, "ratio": 0.0, "hr": "2025-09-22", "ap": "1공장", "shift": "A", "apd": "2025-09-28", "event": "", "p": 0.0067, "y": 0}, {"id": "B717374", "cast": "2025-09-12", "sm": "1공장", "steel": "RJ1", "df": 69.0, "wait": 11, "chg": "CCR", "ctemp": 275, "fur": "3호기", "pre": 93, "heat": 69, "sock": 50, "thick": 4.29, "sw": 1218, "hw": 1102, "ratio": 9.5, "hr": "2025-09-23", "ap": "1공장", "shift": "A", "apd": "2025-09-28", "event": "", "p": 0.5175, "y": 1}, {"id": "C679454", "cast": "2025-09-12", "sm": "2공장", "steel": "RJ1", "df": 71.0, "wait": 12, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 93, "heat": 63, "sock": 51, "thick": 4.06, "sw": 1026, "hw": 1028, "ratio": -0.2, "hr": "2025-09-24", "ap": "1공장", "shift": "B", "apd": "2025-09-28", "event": "", "p": 0.0107, "y": 0}, {"id": "C682064", "cast": "2025-09-24", "sm": "1공장", "steel": "Other", "df": 77.0, "wait": 1, "chg": "HCR", "ctemp": 431, "fur": "1호기", "pre": 98, "heat": 48, "sock": 47, "thick": 3.21, "sw": 1242, "hw": 1247, "ratio": -0.4, "hr": "2025-09-25", "ap": "2공장", "shift": "A", "apd": "2025-09-28", "event": "AP 2공장 9/22~", "p": 0.0046, "y": 0}, {"id": "C682204", "cast": "2025-09-24", "sm": "1공장", "steel": "Other", "df": 72.0, "wait": 1, "chg": "CCR", "ctemp": 206, "fur": "3호기", "pre": 93, "heat": 57, "sock": 41, "thick": 5.02, "sw": 1242, "hw": 1247, "ratio": -0.4, "hr": "2025-09-25", "ap": "1공장", "shift": "B", "apd": "2025-09-28", "event": "", "p": 0.0161, "y": 0}, {"id": "C682404", "cast": "2025-09-12", "sm": "2공장", "steel": "RJ2", "df": 72.0, "wait": 13, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 78, "heat": 59, "sock": 39, "thick": 3.04, "sw": 1029, "hw": 1041, "ratio": -1.2, "hr": "2025-09-25", "ap": "2공장", "shift": "B", "apd": "2025-09-28", "event": "AP 2공장 9/22~", "p": 0.0097, "y": 1}, {"id": "C683204", "cast": "2025-09-25", "sm": "2공장", "steel": "RJ1", "df": 78.0, "wait": 0, "chg": "CCR", "ctemp": 169, "fur": "3호기", "pre": 82, "heat": 55, "sock": 45, "thick": 4.06, "sw": 1029, "hw": 1028, "ratio": 0.1, "hr": "2025-09-25", "ap": "2공장", "shift": "A", "apd": "2025-09-28", "event": "AP 2공장 9/22~", "p": 0.0149, "y": 0}, {"id": "Y723494", "cast": "2025-09-16", "sm": "2공장", "steel": "RZ1", "df": 69.0, "wait": 2, "chg": "CCR", "ctemp": 209, "fur": "1호기", "pre": 90, "heat": 58, "sock": 39, "thick": 3.04, "sw": 1030, "hw": 1028, "ratio": 0.2, "hr": "2025-09-18", "ap": "2공장", "shift": "D", "apd": "2025-09-28", "event": "AP 2공장 9/22~", "p": 0.0055, "y": 0}, {"id": "Y731984", "cast": "2025-09-17", "sm": "2공장", "steel": "RZ1", "df": 75.0, "wait": 5, "chg": "CCR", "ctemp": 30, "fur": "2호기", "pre": 74, "heat": 57, "sock": 39, "thick": 3.04, "sw": 1030, "hw": 1028, "ratio": 0.2, "hr": "2025-09-22", "ap": "2공장", "shift": "B", "apd": "2025-09-28", "event": "AP 2공장 9/22~", "p": 0.0199, "y": 0}, {"id": "Z731744", "cast": "2025-09-20", "sm": "2공장", "steel": "RZ1", "df": 75.0, "wait": 3, "chg": "CCR", "ctemp": 180, "fur": "2호기", "pre": 96, "heat": 51, "sock": 37, "thick": 2.95, "sw": 1240, "hw": 1248, "ratio": -0.6, "hr": "2025-09-23", "ap": "1공장", "shift": "C", "apd": "2025-09-28", "event": "", "p": 0.0212, "y": 0}, {"id": "A694664", "cast": "2025-09-02", "sm": "1공장", "steel": "RZ1", "df": 73.0, "wait": 16, "chg": "CCR", "ctemp": 30, "fur": "3호기", "pre": 103, "heat": 78, "sock": 106, "thick": 4.77, "sw": 1199, "hw": 1059, "ratio": 11.7, "hr": "2025-09-18", "ap": "1공장", "shift": "D", "apd": "2025-09-29", "event": "", "p": 0.5255, "y": 1}, {"id": "A743104", "cast": "2025-09-24", "sm": "1공장", "steel": "RZ1", "df": 74.0, "wait": 2, "chg": "CCR", "ctemp": 147, "fur": "4호기", "pre": 89, "heat": 60, "sock": 49, "thick": 3.04, "sw": 1240, "hw": 1248, "ratio": -0.6, "hr": "2025-09-26", "ap": "1공장", "shift": "B", "apd": "2025-09-29", "event": "", "p": 0.0182, "y": 0}, {"id": "B676604", "cast": "2025-09-26", "sm": "1공장", "steel": "RJ1", "df": 73.0, "wait": 1, "chg": "CCR", "ctemp": 224, "fur": "3호기", "pre": 67, "heat": 48, "sock": 79, "thick": 4.06, "sw": 1247, "hw": 1248, "ratio": -0.1, "hr": "2025-09-27", "ap": "1공장", "shift": "B", "apd": "2025-09-29", "event": "", "p": 0.0059, "y": 0}, {"id": "Y724944", "cast": "2025-09-18", "sm": "1공장", "steel": "RJ1", "df": 78.0, "wait": 1, "chg": "HCR", "ctemp": 400, "fur": "4호기", "pre": 66, "heat": 65, "sock": 47, "thick": 3.24, "sw": 1016, "hw": 1028, "ratio": -1.2, "hr": "2025-09-19", "ap": "2공장", "shift": "D", "apd": "2025-09-29", "event": "AP 2공장 9/22~", "p": 0.0044, "y": 0}, {"id": "Y725414", "cast": "2025-09-18", "sm": "1공장", "steel": "RJ1", "df": 71.0, "wait": 7, "chg": "CCR", "ctemp": 291, "fur": "1호기", "pre": 88, "heat": 46, "sock": 45, "thick": 3.57, "sw": 1182, "hw": 1049, "ratio": 11.3, "hr": "2025-09-25", "ap": "1공장", "shift": "A", "apd": "2025-09-29", "event": "", "p": 0.2498, "y": 1}, {"id": "Y730564", "cast": "2025-09-20", "sm": "2공장", "steel": "RJ1", "df": 75.0, "wait": 1, "chg": "HCR", "ctemp": 387, "fur": "3호기", "pre": 82, "heat": 59, "sock": 39, "thick": 5.93, "sw": 1040, "hw": 1046, "ratio": -0.6, "hr": "2025-09-21", "ap": "1공장", "shift": "A", "apd": "2025-09-29", "event": "", "p": 0.0047, "y": 0}, {"id": "Y732024", "cast": "2025-09-17", "sm": "2공장", "steel": "RJ1", "df": 70.0, "wait": 5, "chg": "CCR", "ctemp": 30, "fur": "2호기", "pre": 77, "heat": 52, "sock": 37, "thick": 3.04, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-22", "ap": "2공장", "shift": "D", "apd": "2025-09-29", "event": "AP 2공장 9/22~", "p": 0.0166, "y": 0}, {"id": "A701764", "cast": "2025-08-31", "sm": "2공장", "steel": "Other", "df": 74.0, "wait": 22, "chg": "CCR", "ctemp": 30, "fur": "2호기", "pre": 99, "heat": 59, "sock": 88, "thick": 3.9, "sw": 1174, "hw": 1047, "ratio": 10.8, "hr": "2025-09-22", "ap": "2공장", "shift": "D", "apd": "2025-09-30", "event": "AP 2공장 9/22~", "p": 0.6303, "y": 1}, {"id": "A735784", "cast": "2025-09-21", "sm": "1공장", "steel": "RJ1", "df": 76.0, "wait": 1, "chg": "HCR", "ctemp": 478, "fur": "1호기", "pre": 81, "heat": 69, "sock": 34, "thick": 3.04, "sw": 1030, "hw": 1028, "ratio": 0.2, "hr": "2025-09-22", "ap": "2공장", "shift": "B", "apd": "2025-09-30", "event": "AP 2공장 9/22~", "p": 0.0009, "y": 0}, {"id": "A740424", "cast": "2025-09-11", "sm": "2공장", "steel": "RJ1", "df": 75.0, "wait": 13, "chg": "CCR", "ctemp": 30, "fur": "4호기", "pre": 64, "heat": 61, "sock": 46, "thick": 3.55, "sw": 1028, "hw": 1028, "ratio": 0.0, "hr": "2025-09-24", "ap": "2공장", "shift": "B", "apd": "2025-09-30", "event": "AP 2공장 9/22~", "p": 0.0135, "y": 1}, {"id": "A744734", "cast": "2025-09-25", "sm": "1공장", "steel": "RJ1", "df": 72.0, "wait": 1, "chg": "CCR", "ctemp": 181, "fur": "4호기", "pre": 74, "heat": 69, "sock": 42, "thick": 3.04, "sw": 1262, "hw": 1268, "ratio": -0.5, "hr": "2025-09-26", "ap": "1공장", "shift": "C", "apd": "2025-09-30", "event": "", "p": 0.0191, "y": 0}, {"id": "Y734594", "cast": "2025-09-23", "sm": "2공장", "steel": "Other", "df": 73.0, "wait": 1, "chg": "CCR", "ctemp": 280, "fur": "3호기", "pre": 86, "heat": 66, "sock": 34, "thick": 3.21, "sw": 1257, "hw": 1257, "ratio": 0.0, "hr": "2025-09-24", "ap": "1공장", "shift": "B", "apd": "2025-09-30", "event": "", "p": 0.0085, "y": 0}, {"id": "Z735724", "cast": "2025-09-24", "sm": "1공장", "steel": "Other", "df": 80.0, "wait": 1, "chg": "HCR", "ctemp": 345, "fur": "2호기", "pre": 79, "heat": 52, "sock": 54, "thick": 3.21, "sw": 1257, "hw": 1257, "ratio": 0.0, "hr": "2025-09-25", "ap": "1공장", "shift": "B", "apd": "2025-09-30", "event": "", "p": 0.0028, "y": 0}, {"id": "A703604", "cast": "2025-09-06", "sm": "1공장", "steel": "RZ6", "df": 75.0, "wait": 18, "chg": "CCR", "ctemp": 30, "fur": "4호기", "pre": 87, "heat": 64, "sock": 86, "thick": 4.32, "sw": 1300, "hw": 1211, "ratio": 6.8, "hr": "2025-09-24", "ap": "2공장", "shift": "A", "apd": "2025-10-01", "event": "AP 2공장 9/22~", "p": 0.5119, "y": 1}, {"id": "Y735144", "cast": "2025-09-17", "sm": "1공장", "steel": "RJ1", "df": 70.0, "wait": 8, "chg": "CCR", "ctemp": 30, "fur": "4호기", "pre": 93, "heat": 39, "sock": 49, "thick": 3.91, "sw": 1173, "hw": 1073, "ratio": 8.5, "hr": "2025-09-25", "ap": "1공장", "shift": "B", "apd": "2025-10-01", "event": "", "p": 0.3301, "y": 1}, {"id": "A694684", "cast": "2025-09-02", "sm": "2공장", "steel": "RJ1", "df": 76.0, "wait": 21, "chg": "CCR", "ctemp": 202, "fur": "1호기", "pre": 106, "heat": 85, "sock": 50, "thick": 3.72, "sw": 1124, "hw": 996, "ratio": 11.4, "hr": "2025-09-23", "ap": "1공장", "shift": "D", "apd": "2025-10-03", "event": "", "p": 0.6423, "y": 1}, {"id": "Y693914", "cast": "2025-09-03", "sm": "2공장", "steel": "RJ2", "df": 74.0, "wait": 21, "chg": "CCR", "ctemp": 201, "fur": "1호기", "pre": 83, "heat": 50, "sock": 60, "thick": 3.27, "sw": 1237, "hw": 1101, "ratio": 11.0, "hr": "2025-09-24", "ap": "1공장", "shift": "D", "apd": "2025-10-03", "event": "", "p": 0.2907, "y": 1}, {"id": "A690494", "cast": "2025-08-30", "sm": "2공장", "steel": "RJ2", "df": 77.0, "wait": 26, "chg": "CCR", "ctemp": 30, "fur": "4호기", "pre": 114, "heat": 75, "sock": 66, "thick": 4.82, "sw": 1246, "hw": 1139, "ratio": 8.6, "hr": "2025-09-25", "ap": "2공장", "shift": "D", "apd": "2025-10-04", "event": "AP 2공장 9/22~", "p": 0.0482, "y": 1}, {"id": "B682124", "cast": "2025-08-22", "sm": "2공장", "steel": "RJ1", "df": 78.0, "wait": 32, "chg": "CCR", "ctemp": 183, "fur": "1호기", "pre": 95, "heat": 53, "sock": 76, "thick": 4.25, "sw": 1239, "hw": 1101, "ratio": 11.1, "hr": "2025-09-23", "ap": "1공장", "shift": "B", "apd": "2025-10-04", "event": "", "p": 0.3527, "y": 1}, {"id": "Y696834", "cast": "2025-09-01", "sm": "1공장", "steel": "RJ1", "df": 77.0, "wait": 22, "chg": "CCR", "ctemp": 30, "fur": "1호기", "pre": 85, "heat": 77, "sock": 91, "thick": 4.14, "sw": 1231, "hw": 1095, "ratio": 11.0, "hr": "2025-09-23", "ap": "2공장", "shift": "A", "apd": "2025-10-04", "event": "AP 2공장 9/22~", "p": 0.3085, "y": 1}, {"id": "A732154", "cast": "2025-09-13", "sm": "2공장", "steel": "RZ6", "df": 74.0, "wait": 17, "chg": "CCR", "ctemp": 264, "fur": "4호기", "pre": 85, "heat": 55, "sock": 51, "thick": 3.6, "sw": 1172, "hw": 1035, "ratio": 11.7, "hr": "2025-09-30", "ap": "2공장", "shift": "C", "apd": "2025-10-05", "event": "AP 2공장 9/22~", "p": 0.9004, "y": 1}, {"id": "Y718634", "cast": "2025-09-08", "sm": "2공장", "steel": "RZ6", "df": 76.0, "wait": 20, "chg": "CCR", "ctemp": 239, "fur": "1호기", "pre": 77, "heat": 45, "sock": 49, "thick": 3.84, "sw": 1127, "hw": 994, "ratio": 11.8, "hr": "2025-09-28", "ap": "2공장", "shift": "A", "apd": "2025-10-05", "event": "AP 2공장 9/22~", "p": 0.8552, "y": 1}, {"id": "A694704", "cast": "2025-09-02", "sm": "2공장", "steel": "RJ1", "df": 71.0, "wait": 25, "chg": "CCR", "ctemp": 198, "fur": "3호기", "pre": 93, "heat": 52, "sock": 92, "thick": 5.3, "sw": 1261, "hw": 1144, "ratio": 9.3, "hr": "2025-09-27", "ap": "1공장", "shift": "D", "apd": "2025-10-08", "event": "", "p": 0.2663, "y": 1}, {"id": "A698504", "cast": "2025-08-31", "sm": "1공장", "steel": "RJ1", "df": 86.0, "wait": 23, "chg": "CCR", "ctemp": 293, "fur": "4호기", "pre": 112, "heat": 60, "sock": 80, "thick": 4.83, "sw": 1243, "hw": 1099, "ratio": 11.6, "hr": "2025-09-23", "ap": "2공장", "shift": "B", "apd": "2025-10-09", "event": "AP 2공장 9/22~", "p": 0.1885, "y": 1}];
+const $ = id => document.getElementById(id);
+const grade = p => p >= 0.035 ? "상" : p >= 0.013 ? "중" : "하";
+
+// ============================================================ 장면
+const stage = $("stage");
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xdfe6ec);
+const camera = new THREE.PerspectiveCamera(38, 16/9.4, 0.5, 300);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.47; controls.minDistance = 8; controls.maxDistance = 90;
+const CAMS = {all:[[-3,39,45],[0,0,-1]], steel:[[-3,24,16],[0,0,-8]], mill:[[-6,15,17],[-6,0,-1.5]], ap:[[9,17,29],[8,0,8]]};
+function setCam(k){ const [p,t] = CAMS[k]; camera.position.set(...p); controls.target.set(...t); controls.update(); }
+setCam("all");
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa3ad, 0.78));
+const sun = new THREE.DirectionalLight(0xffffff, 0.62); sun.position.set(18, 42, 24); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, {left:-42, right:42, top:42, bottom:-42, near:1, far:130}); sun.shadow.bias = -0.0006;
+scene.add(sun);
+
+const mat = (c, o) => new THREE.MeshLambertMaterial(Object.assign({color:c}, o || {}));
+const MAT = {floor:mat(0x9b9d8f), pad:mat(0x8d8f82), line:mat(0xf2cf0c), blue:mat(0x1f3f8f), green:mat(0x30b565), greenD:mat(0x27995a), dark:mat(0x353a43), mid:mat(0x6b7280),
+  light:mat(0xc9ced6), white:mat(0xf1f5f9), orange:mat(0xf97316), yellow:mat(0xf5c518), red:mat(0xdc2626), brick:mat(0x8a4b33), teal:mat(0x14a39a), tealD:mat(0x0f766e),
+  steel:mat(0x8b95a0), skin:mat(0xeec39f), navy:mat(0x1e293b), glass:mat(0x7fb4e6), glow:new THREE.MeshBasicMaterial({color:0xff8a1f}),
+  roof:mat(0x64748b, {transparent:true, opacity:.32}), water:mat(0x60a5fa, {transparent:true, opacity:.45}), strip:mat(0xd9dee4)};
+function B(p, w, h, d, m, x, y, z, ry, sh){ const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); if (ry) o.rotation.y = ry; o.castShadow = sh !== false; o.receiveShadow = true; p.add(o); return o; }
+function C(p, r, h, m, x, y, z, rx, rz, r2){ const o = new THREE.Mesh(new THREE.CylinderGeometry(r2 === undefined ? r : r2, r, h, 22), m); o.position.set(x, y, z); o.rotation.set(rx || 0, 0, rz || 0); o.castShadow = true; o.receiveShadow = true; p.add(o); return o; }
+function G(x, z, ry){ const g = new THREE.Group(); g.position.set(x || 0, 0, z || 0); if (ry) g.rotation.y = ry; scene.add(g); return g; }
+const H = 0.6;                        // 컨베이어 윗면 높이
+const anim = [];                      // 매 프레임 움직이는 것들
+const lamps = {};
+
+function along(x1, z1, x2, z2){ const L = Math.hypot(x2 - x1, z2 - z1); return [G((x1 + x2) / 2, (z1 + z2) / 2, -Math.atan2(z2 - z1, x2 - x1)), L]; }
+function conveyor(x1, z1, x2, z2, w){
+  w = w || 1.5; const [g, L] = along(x1, z1, x2, z2);
+  B(g, L, .08, w, MAT.green, 0, H - .04, 0); B(g, L, .2, .1, MAT.blue, 0, H - .02, w / 2); B(g, L, .2, .1, MAT.blue, 0, H - .02, -w / 2);
+  const n = Math.max(2, Math.round(L / 2.4));
+  for (let i = 0; i < n; i++){ const x = -L / 2 + (i + .5) * L / n; B(g, .12, H - .1, .12, MAT.blue, x, (H - .1) / 2, w / 2 - .05); B(g, .12, H - .1, .12, MAT.blue, x, (H - .1) / 2, -w / 2 + .05); }
+  for (let x = -L / 2 + .35; x < L / 2 - .1; x += .7) B(g, .07, .09, w - .14, MAT.greenD, x, H - .035, 0, 0, false);
+}
+function fence(x1, z1, x2, z2, m){
+  m = m || MAT.yellow; const [g, L] = along(x1, z1, x2, z2);
+  B(g, L, .06, .06, m, 0, .95, 0); B(g, L, .06, .06, m, 0, .5, 0);
+  const n = Math.max(1, Math.round(L / 1.3)); for (let i = 0; i <= n; i++) B(g, .08, 1, .08, m, -L / 2 + i * L / n, .5, 0);
+}
+function floorLine(x1, z1, x2, z2, dash){
+  const [g, L] = along(x1, z1, x2, z2);
+  if (!dash) B(g, L, .02, .12, MAT.line, 0, .012, 0, 0, false);
+  else for (let x = -L / 2; x < L / 2; x += 1.4) B(g, .8, .02, .12, MAT.line, x + .4, .012, 0, 0, false);
+}
+const SHIFT = {A:"#2563eb", B:"#ea580c", C:"#16a34a", D:"#7c3aed"}, AREA = "#475569", texCache = {}, crews = {1:[], 2:[]};
+function labelTex(text, bg){ const k = text + bg; if (texCache[k]) return texCache[k];
+  const cv = document.createElement("canvas"); cv.width = cv.height = 128; const x = cv.getContext("2d");
+  x.fillStyle = bg; x.fillRect(0, 0, 128, 128); x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "middle";
+  x.font = "700 " + (text.length > 1 ? 54 : 88) + 'px "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif'; x.fillText(text, 64, 70);
+  return texCache[k] = new THREE.CanvasTexture(cv); }
+function worker(label, bg, path, crew, ry){
+  const g = G(path[0][0], path[0][1], ry); g.scale.setScalar(1.25);
+  const side = mat(bg), face = new THREE.MeshLambertMaterial({map:labelTex(label, bg)});
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(.38, .55, .24), [side, side, side, side, face, face]); torso.position.y = .84; torso.castShadow = true; g.add(torso);
+  const limb = (w, h, m, x, y) => { const p = new THREE.Group(); p.position.set(x, y, 0); const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), m); o.position.y = -h / 2; o.castShadow = true; p.add(o); g.add(p); return p; };
+  const legL = limb(.15, .57, MAT.navy, -.1, .57), legR = limb(.15, .57, MAT.navy, .1, .57), armL = limb(.11, .5, side, -.25, 1.09), armR = limb(.11, .5, side, .25, 1.09);
+  const h = new THREE.Mesh(new THREE.SphereGeometry(.13, 12, 10), MAT.skin); h.position.y = 1.26; h.castShadow = true; g.add(h);
+  const hm = new THREE.Mesh(new THREE.SphereGeometry(.155, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), MAT.white); hm.position.y = 1.29; g.add(hm);
+  const badge = new THREE.Sprite(new THREE.SpriteMaterial({map:labelTex(label, bg)})); badge.scale.set(.5, .5, 1); badge.position.y = 1.95; g.add(badge);
+  const w = {set(l, c){ const t = labelTex(l, c); face.map = t; face.needsUpdate = true; side.color.set(c); badge.material.map = t; badge.material.needsUpdate = true; }};
+  if (crew) crews[crew].push(w);
+  let seg = 0, dir = 1, u = 0, pause = Math.random() * 2, lastT = 0;
+  anim.push(t => { const dt = Math.min(.1, t - lastT); lastT = t;
+    if (path.length < 2){ armR.rotation.x = -.9 + Math.sin(t * 3) * .25; return; }
+    if (pause > 0){ pause -= dt; legL.rotation.x = legR.rotation.x = armL.rotation.x = armR.rotation.x = 0; return; }
+    const a = path[seg], b = path[seg + dir], L = Math.hypot(b[0] - a[0], b[1] - a[1]); u += dt * 1.15 / L;
+    if (u >= 1){ u = 0; seg += dir; if (seg + dir < 0 || seg + dir >= path.length){ dir = -dir; pause = 1.4 + Math.random() * 2.2; } return; }
+    g.position.set(a[0] + (b[0] - a[0]) * u, 0, a[1] + (b[1] - a[1]) * u); g.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]);
+    const sw = Math.sin(t * 7.5) * .6; legL.rotation.x = sw; legR.rotation.x = -sw; armL.rotation.x = -sw * .7; armR.rotation.x = sw * .7; });
+  return w;
+}
+function setCrew(k, sh){ crews[k].forEach(w => w.set(sh, SHIFT[sh] || AREA)); }
+const sparks = {};
+function sparkSet(k, z){ const g = new THREE.Group(); g.position.set(17.6, H + 1.15, z); g.visible = false; scene.add(g);
+  for (let i = 0; i < 14; i++) g.add(new THREE.Mesh(new THREE.SphereGeometry(.05, 6, 5), MAT.glow)); sparks[k] = {g, until:0}; }
+function steam(x, z, n, spread){ const g = G(x, z), m = new THREE.MeshLambertMaterial({color:0xffffff, transparent:true, opacity:.5}), ps = [];
+  for (let i = 0; i < n; i++){ const p = new THREE.Mesh(new THREE.SphereGeometry(.28, 8, 6), m); p.userData = {o:Math.random() * 3, x:(Math.random() - .5) * spread}; g.add(p); ps.push(p); }
+  anim.push(t => ps.forEach(p => { const q = ((t * .5 + p.userData.o) % 3) / 3; p.position.set(p.userData.x + Math.sin(q * 5 + p.userData.o) * .2, H + .6 + q * 2.6, 0); p.scale.setScalar(.5 + q * 1.4); p.visible = q < .9; })); }
+function robot(x, z, ry, ph){
+  const g = G(x, z, ry); C(g, .38, .25, MAT.dark, 0, .125, 0); C(g, .26, .35, MAT.orange, 0, .42, 0);
+  const sh = new THREE.Group(); sh.position.y = .62; g.add(sh);
+  B(sh, .22, 1.25, .22, MAT.orange, 0, .6, 0); const el = new THREE.Group(); el.position.y = 1.2; sh.add(el);
+  C(el, .15, .3, MAT.dark, 0, 0, 0, Math.PI / 2); B(el, 1.05, .17, .17, MAT.orange, .52, 0, 0); B(el, .12, .32, .3, MAT.dark, 1.06, -.1, 0);
+  anim.push(t => { g.rotation.y = ry + Math.sin(t * .8 + ph) * .7; sh.rotation.z = -.35 + Math.sin(t * 1.1 + ph) * .18; el.rotation.z = -.5 + Math.sin(t * 1.3 + ph * 2) * .3; });
+}
+function rack(x, z, w, d, ry){
+  const g = G(x, z, ry); for (const sx of [-w / 2, w / 2]) for (const sz of [-d / 2, d / 2]) B(g, .09, 2.6, .09, MAT.green, sx, 1.3, sz);
+  for (const y of [.5, 1.3, 2.1]){ B(g, w, .06, d, MAT.greenD, 0, y, 0); }
+  return g;
+}
+function crane(xc, zc, lenX, spanZ, h, ph){
+  const g = G(xc, zc);
+  for (const sz of [-spanZ / 2, spanZ / 2]){ B(g, lenX, .25, .25, MAT.dark, 0, h, sz); for (const sx of [-lenX / 2, 0, lenX / 2]) B(g, .22, h, .22, MAT.dark, sx, h / 2, sz); }
+  const br = new THREE.Group(); g.add(br);
+  B(br, .55, .5, spanZ + .3, MAT.yellow, 0, h + .35, 0); const tr = new THREE.Group(); br.add(tr);
+  B(tr, .8, .4, .8, MAT.orange, 0, h + .05, 0); B(tr, .05, 1.6, .05, MAT.dark, 0, h - .9, 0); B(tr, .5, .12, .5, MAT.dark, 0, h - 1.7, 0);
+  anim.push(t => { br.position.x = Math.sin(t * .35 + ph) * (lenX / 2 - .8); tr.position.z = Math.sin(t * .5 + ph * 2) * (spanZ / 2 - .9); });
+}
+function gate(key, x, z, alongX){
+  const g = G(x, z, alongX ? 0 : Math.PI / 2);
+  B(g, .14, 2.3, .14, MAT.yellow, 0, 1.15, -1.05); B(g, .14, 2.3, .14, MAT.yellow, 0, 1.15, 1.05); B(g, .2, .2, 2.3, MAT.yellow, 0, 2.3, 0);
+  B(g, .1, .5, .9, MAT.navy, 0, 2.75, 0);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(.2, 14, 10), new THREE.MeshBasicMaterial({color:0x94a3b8})); lamp.position.set(0, 3.2, 0); g.add(lamp);
+  lamps[key] = {m:lamp, until:0};
+}
+function flash(key, color){ const l = lamps[key]; if (!l) return; l.m.material.color.set(color); l.until = clock + 1.1; }
+const stack = (g, x, z, n, w, d, m) => { for (let i = 0; i < n; i++) B(g, w, .2, d, m, x + (i % 2) * .05, .12 + i * .22, z); };
+MAT.black = mat(0x4b5563);
+const ringTex = (function(){ const cv = document.createElement("canvas"); cv.width = cv.height = 128; const x = cv.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 128, 128);
+  x.strokeStyle = "rgba(0,0,0,.3)"; x.lineWidth = 1.6; for (let r = 24; r < 64; r += 4){ x.beginPath(); x.arc(64, 64, r, 0, 7); x.stroke(); } return new THREE.CanvasTexture(cv); })();
+function coilMesh(m){ const g = new THREE.Group(), cap = new THREE.MeshLambertMaterial({map:ringTex, color:m.color.getHex()});
+  const c = new THREE.Mesh(new THREE.CylinderGeometry(.55, .55, .9, 30), [m, cap, cap]); c.rotation.x = Math.PI / 2; c.castShadow = true; g.add(c);
+  const hole = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .92, 16), MAT.dark); hole.rotation.x = Math.PI / 2; g.add(hole); g.userData.cap = cap; return g; }
+
+// ---------------- 바닥 · 건물
+B(scene, 60, .2, 36, MAT.floor, 0, -.1, -1, 0, false);
+(function(){
+  const cv = document.createElement("canvas"); cv.width = 1024; cv.height = 128; const x = cv.getContext("2d");
+  x.fillStyle = "#b9bfc7"; x.fillRect(0, 0, 1024, 128); x.fillStyle = "#8b93a1";
+  for (let i = 0; i < 40; i++) for (let j = 0; j < 3; j++) x.fillRect(8 + i * 25.4, 14 + j * 36, 17, 24);
+  const tex = new THREE.CanvasTexture(cv); const m = new THREE.MeshLambertMaterial({map:tex});
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(58, 6.5, 1), [MAT.light, MAT.light, MAT.light, MAT.light, m, MAT.light]); wall.position.set(0, 3.25, -18.5); wall.receiveShadow = true; scene.add(wall);
+  B(scene, 1, 3.2, 20, MAT.brick, -29.5, 1.6, -8);
+})();
+floorLine(-27, 1.6, 27, 1.6, true); floorLine(-27, -15.8, 27, -15.8); floorLine(-27, 15.4, 27, 15.4);
+floorLine(-27, -15.8, -27, 15.4); floorLine(27, -15.8, 27, 15.4); floorLine(-12.2, 2.6, -12.2, 15); floorLine(20.6, 2.6, 20.6, 15);
+
+// ---------------- ① 제강 · 연주
+function converter(x, z, key){
+  const g = G(x, z); B(g, .4, 3.2, .4, MAT.dark, 0, 1.6, -1.7); B(g, .4, 3.2, .4, MAT.dark, 0, 1.6, 1.7);
+  const pv = new THREE.Group(); pv.position.y = 2.2; g.add(pv);
+  const prof = [[0, -1.3], [.9, -1.3], [1.3, -.7], [1.35, .2], [1.1, .9], [.75, 1.35], [.62, 1.35]].map(p => new THREE.Vector2(p[0], p[1]));
+  const v = new THREE.Mesh(new THREE.LatheGeometry(prof, 24), MAT.brick); v.castShadow = true; pv.add(v);
+  const mth = C(pv, .62, .06, MAT.glow, 0, 1.3, 0); mth.castShadow = false; C(pv, 1.43, .35, MAT.dark, 0, 0, 0);
+  const ph = key === "sm1" ? 0 : 2; anim.push(t => { pv.rotation.z = -.2 - Math.max(0, Math.sin(t * .35 + ph)) * .6; });
+  B(g, 2.4, 1.1, 2.4, MAT.dark, 1.5, 5.2, 0); C(g, .35, 3.2, MAT.mid, 2.2, 7.2, 0);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(.22, 14, 10), new THREE.MeshBasicMaterial({color:0x94a3b8})); lamp.position.set(0, 3.5, 1.7); g.add(lamp); lamps[key] = {m:lamp, until:0};
+}
+converter(-25, -12.6, "sm1"); converter(-25, -7.6, "sm2");
+B(scene, 5.5, .1, 9, MAT.pad, -24.6, .05, -10, 0, false); fence(-27, -5, -21.6, -5); fence(-21.6, -5, -21.6, -7.4);
+(function(){ // 연주기: 타워 + 휘어진 스트랜드
+  const g = G(-20.3, -10); B(g, 2.2, 5.4, 2.6, MAT.mid, 0, 2.7, 0); B(g, 3.0, .2, 3.2, MAT.dark, 0, 5.5, 0); C(g, .8, 1.1, MAT.brick, 0, 6.15, 0); const gl = C(g, .62, .06, MAT.glow, 0, 6.72, 0); gl.castShadow = false;
+  fence(-21.8, -11.6, -18.8, -11.6);
+  const cx = -15.9, cy = 4.3, R = 3.65;
+  for (let i = 0; i < 8; i++){ const a = (i + .5) / 8 * Math.PI / 2, o = new THREE.Mesh(new THREE.BoxGeometry(.82, .2, 1.0), MAT.glow);
+    o.position.set(cx - R * Math.cos(a), cy - R * Math.sin(a), -10); o.rotation.z = a - Math.PI / 2; scene.add(o); }
+  for (const px of [-18.4, -17.2]){ B(scene, .18, 2.2, .18, MAT.dark, px, 1.1, -10.9); B(scene, .18, 2.2, .18, MAT.dark, px, 1.1, -9.1); }
+})();
+conveyor(-16, -10, 24.6, -10);
+// 슬래브 야드
+B(scene, 10, .1, 8.2, MAT.pad, -1, .05, -10, 0, false);
+const YARD = []; for (const z of [-12.3, -7.7]) for (const x of [-4, -2, 0, 2]) YARD.push([x, z]);
+(function(){ const g = G(0, 0); for (const z of [-13.4, -6.6]) for (let k = 0; k < 5; k++) stack(g, -5 + k * 1.95, z, 2 + (k * 7 + (z < -10 ? 1 : 3)) % 4, 1.7, .95, MAT.steel); })();
+crane(-1, -10, 9.6, 8.6, 4.6, 0);
+robot(4.6, -8.3, Math.PI, 1.3); worker("야드", AREA, [[-5.8, -8.6], [-5.8, -5.5], [3.4, -5.5]]); worker("제강", AREA, [[-22.6, -6.4], [-22.6, -14]]); worker("제강", AREA, [[-26.4, -5.8], [-23, -5.8]]);
+
+// ---------------- ② 가열로 4기
+const FX = {"1호기":9.5, "2호기":14, "3호기":18.5, "4호기":23};
+gate("risk", 6.2, -10, true);
+Object.keys(FX).forEach((k, i) => {
+  const x = FX[k], g = G(x, -5.9);
+  B(g, .3, 2.0, 5.6, MAT.brick, -1.75, 1.0, 0); B(g, .3, 2.0, 5.6, MAT.brick, 1.75, 1.0, 0);
+  B(g, 3.8, .55, .3, MAT.dark, 0, 1.75, -2.8); B(g, 3.8, .55, .3, MAT.dark, 0, 1.75, 2.8);
+  const hearth = B(g, 3.2, .1, 5.4, MAT.glow, 0, .3, 0, 0, false); hearth.receiveShadow = false;
+  const rf = B(g, 3.8, .16, 5.6, MAT.roof, 0, 2.08, 0, 0, false); rf.receiveShadow = false;
+  C(g, .13, 5.4, MAT.mid, -1.1, 2.35, 0, Math.PI / 2); C(g, .13, 5.4, MAT.mid, 1.1, 2.35, 0, Math.PI / 2);
+  C(g, .3, 5.2, MAT.light, 2.3, 2.6, -2.3); B(g, .5, .5, .5, MAT.blue, -2.2, .25, 1.6);
+  conveyor(x, -9.2, x, -8.75, 1.9); conveyor(x, -3.05, x, -2.3, 1.9);
+});
+worker("가열", AREA, [[8, -11.4], [24.4, -11.4]]); worker("가열", AREA, [[25.6, -9], [25.6, -2.6]]);
+
+// ---------------- 열연 라인 (오른쪽 → 왼쪽)
+const ZM = -1.5;
+conveyor(24.6, ZM, -19.2, ZM);
+(function(){
+  const g = G(7.2, ZM); B(g, 1.6, 1.3, 2.2, MAT.blue, 0, H + .75, 0); B(g, 1.3, .25, 1.9, MAT.water, 0, H + .16, 0, 0, false);     // 디스케일러
+  function stand(x, big){ const s = G(x, ZM), hh = big ? 3.1 : 2.6;
+    B(s, .55, hh, .5, MAT.dark, 0, hh / 2, -1.15); B(s, .55, hh, .5, MAT.dark, 0, hh / 2, 1.15); B(s, .7, .45, 2.8, MAT.dark, 0, hh + .1, 0);
+    C(s, .26, 1.8, MAT.light, 0, H + .52, 0, Math.PI / 2); C(s, .4, 1.8, MAT.mid, 0, H + 1.2, 0, Math.PI / 2);
+    B(s, 1.0, 1.0, 1.1, MAT.blue, 0, .5, -2.5); C(s, .12, 1.0, MAT.mid, 0, H + .52, -1.7, Math.PI / 2); }
+  stand(4.4, true); [-1, -2.8, -4.6, -6.4, -8.2].forEach(x => stand(x));
+  const p = G(-3.2, 1.0); for (const sx of [-1.3, 1.3]) B(p, .14, 1.5, .14, MAT.mid, sx, .75, 0); B(p, 3.4, 1.3, 1.3, MAT.white, 0, 2.15, 0); B(p, 3.0, .5, .06, MAT.glass, 0, 2.3, -.66); // 운전실
+  const c = G(-13.8, ZM); for (const sx of [-2.6, 0, 2.6]){ B(c, .14, 1.7, .14, MAT.blue, sx, .85, -1.05); B(c, .14, 1.7, .14, MAT.blue, sx, .85, 1.05); }
+  B(c, 5.6, .22, 2.2, MAT.blue, 0, 1.75, 0); const w = B(c, 5.2, .9, 1.3, MAT.water, 0, 1.2, 0, 0, false); w.receiveShadow = false;                // 냉각
+  const k = G(-19.4, ZM); B(k, 1.9, 2.3, .4, MAT.dark, 0, 1.15, -1.25); B(k, 1.9, 2.3, .4, MAT.dark, 0, 1.15, 1.25); B(k, 1.9, .35, 2.9, MAT.dark, 0, 2.45, 0); // 권취기
+})();
+gate("width", -10.3, ZM, true);
+fence(6, .3, -9.4, .3); worker("열연", AREA, [[5.6, 2.2], [-11, 2.2]]); worker("열연", AREA, [[-12, .9], [-17.6, .9]]); steam(7.2, ZM, 7, 1.2); steam(-13.8, ZM, 12, 4.8); robot(-20.6, 1.0, -1.2, .4);
+
+// ---------------- 코일 야드
+B(scene, 13, .1, 11.4, MAT.pad, -19, .05, 9.1, 0, false);
+const CYARD = []; for (const z of [5.2, 7.6]) for (const x of [-23.5, -21.3, -19.1, -16.9]) CYARD.push([x, z]);
+(function(){ for (let r = 0; r < 2; r++) for (let k = 0; k < 6 - r; k++){ const c = coilMesh(MAT.black); c.position.set(-24.2 + k * 1.25 + r * .62, .55 + r * .95, 12.6); scene.add(c); }
+  for (let k = 0; k < 4; k++){ const c = coilMesh(MAT.black); c.position.set(-23.4 + k * 1.9, .55, 10.3); scene.add(c); } })();
+crane(-19, 8.6, 12, 10.6, 4.4, 2.1); rack(-26.2, 7, 1.0, 6, 0); worker("야드", AREA, [[-14, 3.6], [-25, 3.6]]);
+
+// ---------------- ③ 소둔 · 산세 (AP) 2개 공장
+const ZAP = {"1공장":6.5, "2공장":11.5};
+function apLine(z, key){
+  conveyor(-12.4, z, -10.9, z); conveyor(14.9, z, 20.2, z);
+  for (const x of [-10, 14]){ const r = G(x, z); B(r, 1.0, 1.0, .5, MAT.blue, 0, .5, -1.0); C(r, .16, 1.9, MAT.mid, 0, H + .55, -.2, Math.PI / 2); }
+  const s = B(scene, 23.2, .03, .82, MAT.strip, 2, H + .55, z, 0, false); s.receiveShadow = false;
+  const l = G(-7.7, z); for (const sx of [-.6, .6]) for (const sz of [-.75, .75]) B(l, .14, 3.4, .14, MAT.mid, sx, 1.7, sz); B(l, 1.5, .3, 1.8, MAT.dark, 0, 3.4, 0); C(l, .2, 1.4, MAT.light, 0, 2.6, 0, Math.PI / 2);
+  const f = G(-2.2, z); B(f, 7.6, 1.5, 1.9, MAT.brick, 0, 1.0, 0); B(f, 7.8, .14, 2.05, MAT.dark, 0, 1.82, 0); C(f, .12, 7.2, MAT.mid, 0, 2.05, .5, 0, Math.PI / 2); C(f, .12, 7.2, MAT.mid, 0, 2.05, -.5, 0, Math.PI / 2);
+  for (let k = 0; k < 5; k++) B(f, .3, .3, .2, MAT.orange, -3 + k * 1.5, 1.0, 1.0); C(f, .28, 3.6, MAT.light, 3.2, 3.2, -.6);
+  B(scene, 1.9, 1.3, 1.7, MAT.light, 3.3, .9, z);
+  for (let k = 0; k < 3; k++){ B(scene, 1.6, 1.0, 1.8, MAT.teal, 5.6 + k * 1.9, .75, z); B(scene, 1.7, .1, 1.9, MAT.tealD, 5.6 + k * 1.9, 1.3, z); C(scene, .14, .9, MAT.mid, 5.6 + k * 1.9, 1.8, z - .5); }
+  C(scene, .14, 5.8, MAT.mid, 7.5, 2.25, z - .5, 0, Math.PI / 2);
+  B(scene, 1.5, 1.4, 1.7, MAT.white, 11.5, .95, z);
+  gate("ap" + key, -11.6, z, true); gate("insp" + key, 17.6, z, true);
+  B(scene, 1.4, .08, .7, MAT.white, 17.6, .85, z + 1.7); B(scene, .08, .85, .6, MAT.mid, 17.6, .43, z + 1.7); worker("A", SHIFT.A, [[17.6, z + 2.3]], key, Math.PI); worker("A", SHIFT.A, [[-9, z + 1.65], [12.6, z + 1.65]], key); worker("A", SHIFT.A, [[-13.6, z - 1.2], [-13.6, z + 1.2]], key); sparkSet(key, z);
+  robot(19.2, z - 1.5, 2.2, key * 1.7);
+}
+apLine(ZAP["1공장"], 1); apLine(ZAP["2공장"], 2);
+fence(-11, 9, 15, 9);
+// 양품 출하장 · 불량 격리장
+B(scene, 5.6, .1, 5.4, mat(0x7fae8d), 24, .05, 5.9, 0, false); B(scene, 5.6, .1, 4.6, mat(0xb98b86), 24, .05, 12.3, 0, false);
+rack(26.4, 5.9, .9, 5, 0); fence(21.2, 10, 26.8, 10, MAT.red); fence(21.2, 14.6, 26.8, 14.6, MAT.red); fence(26.8, 10, 26.8, 14.6, MAT.red);
+const GOOD = [], BADS = [];
+for (const z of [4.1, 5.3, 6.5, 7.7]) for (const x of [22.2, 23.6, 25.0]) GOOD.push({p:[x, z], it:null});
+for (const z of [10.9, 12.2, 13.5]) for (const x of [22.2, 23.6, 25.0]) BADS.push({p:[x, z], it:null});
+
+// ---------------- 공장 건물 · 제철소 배경
+(function(){
+  const SIGN = "POSCO";
+  const cvs = (w, h, draw) => { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d")); return new THREE.CanvasTexture(c); };
+  const FONT = '"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+  // 콘크리트 바닥
+  const ft = cvs(512, 512, x => { x.fillStyle = "#a6a89b"; x.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 2600; i++){ x.fillStyle = Math.random() < .5 ? "rgba(40,40,30,.06)" : "rgba(255,255,245,.07)"; x.fillRect(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 6, 2 + Math.random() * 6); }
+    x.strokeStyle = "rgba(60,60,50,.4)"; x.lineWidth = 2; x.strokeRect(1, 1, 510, 510); });
+  ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(10, 6); MAT.floor.map = ft; MAT.floor.color.set(0xffffff); MAT.floor.needsUpdate = true;
+  MAT.blue.color.set(0x0b5cab);
+  B(scene, 260, .2, 220, mat(0xb3b6a8), 0, -.32, -40, 0, false); B(scene, 420, .1, 140, mat(0x7fb2dc), 0, -.24, -190, 0, false);
+  scene.fog = new THREE.Fog(0xdfe6ec, 90, 260);
+  // 안전 통로 · 위험 표시
+  B(scene, 54, .02, .95, mat(0x4aa37a), 0, .011, 2.3, 0, false); floorLine(-27, 2.9, 27, 2.9);
+  const hz = cvs(64, 64, x => { x.fillStyle = "#f5c518"; x.fillRect(0, 0, 64, 64); x.fillStyle = "#1f2937"; for (let i = -64; i < 128; i += 32){ x.beginPath(); x.moveTo(i, 64); x.lineTo(i + 16, 64); x.lineTo(i + 80, 0); x.lineTo(i + 64, 0); x.fill(); } });
+  function hazard(x1, z1, x2, z2){ const [g, L] = along(x1, z1, x2, z2), t = hz.clone(); t.needsUpdate = true; t.wrapS = THREE.RepeatWrapping; t.repeat.set(L / .7, 1);
+    const o = new THREE.Mesh(new THREE.BoxGeometry(L, .03, .32), new THREE.MeshLambertMaterial({map:t})); o.position.y = .016; o.receiveShadow = true; g.add(o); }
+  hazard(6, .62, -9.4, .62); hazard(-27, -4.6, -21.6, -4.6); hazard(21, 15, 27, 15); hazard(7.4, -1.95, 25, -1.95); hazard(-21.4, .25, -17.6, .25);
+  // 철골 구조 · 배관
+  const colS = mat(0x54657a);
+  for (let x = -27; x <= 27; x += 9) B(scene, .5, 10.5, .5, colS, x, 5.25, -17.6);
+  for (const z of [-17.6, -9.6, -1.6, 6.4, 14.4]) for (const x of [-28.7, 28.7]) B(scene, .5, 10.5, .5, colS, x, 5.25, z);
+  for (const x of [-28.7, 28.7]) B(scene, .4, .6, 32.5, colS, x, 10.5, -1.6); B(scene, 57.8, .6, .4, colS, 0, 10.5, -17.6);
+  for (const z of [-13.6, -5.6]){ B(scene, 57.4, .3, .3, colS, 0, 11.7, z); B(scene, 57.4, .3, .3, colS, 0, 10.6, z); for (let x = -26.6; x <= 26.6; x += 3.8) B(scene, .18, 1.1, .18, colS, x, 11.15, z); }
+  B(scene, 58, .6, 1.15, MAT.blue, 0, 6.8, -18.5);
+  [0xf2c40f, 0x2f9e5b, 0xc9ced6].forEach((c, i) => C(scene, .16, 56, mat(c), 0, 7.7 + i * .42, -17.7, 0, Math.PI / 2));
+  for (let x = -22.5; x <= 22.5; x += 9) B(scene, .15, 1.7, .5, colS, x, 8.0, -17.75);
+  C(scene, .55, 8, MAT.mid, -22.8, 9.2, -14, Math.PI / 2); C(scene, .55, 6.5, MAT.mid, -22.8, 9.2, -8.6, Math.PI / 2);
+  // 벽 간판
+  const board = (tex, w, h, x, y) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, .12), new THREE.MeshLambertMaterial({map:tex})); o.position.set(x, y, -17.92); scene.add(o); };
+  board(cvs(1024, 176, x => { x.fillStyle = "#0b5cab"; x.fillRect(0, 0, 1024, 176); x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "middle"; x.font = "800 " + (SIGN.length > 8 ? 78 : 118) + "px " + FONT; x.fillText(SIGN, 512, 94); }), 14, 2.4, 0, 4.5);
+  board(cvs(512, 176, x => { x.fillStyle = "#fff"; x.fillRect(0, 0, 512, 176); x.fillStyle = "#15803d"; x.fillRect(40, 70, 96, 36); x.fillRect(70, 40, 36, 96); x.textAlign = "left"; x.textBaseline = "middle"; x.font = "800 86px " + FONT; x.fillText("안전제일", 164, 92); }), 7, 2.4, -17.5, 4.5);
+  board(cvs(512, 176, x => { x.fillStyle = "#12263f"; x.fillRect(0, 0, 512, 176); x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "middle"; x.font = "700 50px " + FONT; x.fillText("STS304", 256, 58); x.font = "500 34px " + FONT; x.fillText("제강 · 열연 · 소둔산세", 256, 120); }), 7, 2.4, 17.5, 4.5);
+  // 건물 밖: 굴뚝 · 고로 · 열풍로 · 가스 홀더
+  const st = cvs(8, 64, x => { for (let i = 0; i < 8; i++){ x.fillStyle = i % 2 ? "#f1f5f9" : "#c8372d"; x.fillRect(0, i * 8, 8, 8); } });
+  const stripe = new THREE.MeshLambertMaterial({map:st}), rust = mat(0x8c5a44), far = mat(0x5f6b7a), smokes = [];
+  function smoke(x, y, z, sc){ const m = new THREE.MeshLambertMaterial({color:0xf8fafc, transparent:true, opacity:.55});
+    for (let i = 0; i < 9; i++){ const p = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), m); p.userData = {o:i / 9 * 6}; scene.add(p); smokes.push([p, x, y, z, sc]); } }
+  anim.push(t => smokes.forEach(([p, x, y, z, sc]) => { const q = ((t * .35 + p.userData.o) % 6) / 6; p.position.set(x + q * 7 * sc + Math.sin(q * 6 + p.userData.o) * .6, y + q * 7 * sc, z); p.scale.setScalar(sc * (.6 + q * 2.4)); }));
+  [[-19, -27, 25], [-14, -29, 22], [25.5, -26, 20]].forEach(([x, z, h]) => { C(scene, 1.0, h, stripe, x, h / 2, z, 0, 0, .6); smoke(x, h + .5, z, 1); });
+  C(scene, 3.8, 9, far, 5, 4.5, -31, 0, 0, 2.7); C(scene, 2.7, 6, far, 5, 12, -31, 0, 0, 1.3); C(scene, .5, 9, far, 7.6, 14.5, -31, 0, -.7); C(scene, .5, 9, far, 2.4, 14.5, -31, 0, .7);
+  B(scene, 1.6, 21, 1.6, far, 10.6, 10.5, -31); const gal = B(scene, 20, 1, 1.2, MAT.mid, -5.5, 9.5, -31); gal.rotation.z = .52;
+  for (let i = 0; i < 3; i++){ C(scene, 1.6, 11, rust, 14.5 + i * 3.6, 5.5, -32); const d = new THREE.Mesh(new THREE.SphereGeometry(1.6, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), rust); d.position.set(14.5 + i * 3.6, 11, -32); scene.add(d); }
+  const gh = new THREE.Mesh(new THREE.SphereGeometry(4.2, 20, 14), MAT.light); gh.position.set(-6, 4.6, -36); scene.add(gh);
+  B(scene, 30, 5, 8, mat(0x9aa7b5), -24, 2.5, -34); B(scene, 30, .5, 8.4, MAT.blue, -24, 5.2, -34);
+  // 불빛
+  [[16.2, 3.2, -5.9, .7], [-23.5, 4.5, -10, .6], [0, 2.6, -1.5, .4]].forEach(([x, y, z, k]) => { const l = new THREE.PointLight(0xff8a3c, k, 17); l.position.set(x, y, z); scene.add(l); });
+  // 지게차 · 출하 트럭
+  const wheel = (g, x, z, r) => C(g, r, .22, MAT.dark, x, r, z, Math.PI / 2);
+  const fk = G(-20, 16.3); B(fk, 1.3, .5, .85, MAT.yellow, 0, .6, 0); B(fk, .45, .75, .85, MAT.dark, -.62, .7, 0);
+  for (const sx of [-.35, .45]) for (const sz of [-.36, .36]) B(fk, .06, .95, .06, MAT.dark, sx, 1.3, sz); B(fk, .95, .06, .86, MAT.dark, .05, 1.8, 0);
+  B(fk, .1, 1.9, .75, MAT.dark, .78, .95, 0); B(fk, .85, .06, .12, MAT.dark, 1.2, .3, -.22); B(fk, .85, .06, .12, MAT.dark, 1.2, .3, .22);
+  [[-.45, -.44], [-.45, .44], [.5, -.44], [.5, .44]].forEach(([x, z]) => wheel(fk, x, z, .24)); B(fk, .32, .5, .3, MAT.orange, -.1, 1.1, 0);
+  const fc = coilMesh(mat(0xe6ebf0)); fc.scale.setScalar(.62); fc.position.set(1.25, .68, 0); fc.rotation.y = Math.PI / 2; fk.add(fc);
+  let fx = -20, fd = 1, fl = 0; anim.push(t => { const dt = Math.min(.1, t - fl); fl = t; fx += fd * dt * 2.4; if (fx > 15){ fx = 15; fd = -1; } if (fx < -22){ fx = -22; fd = 1; } fk.position.x = fx; fk.rotation.y = fd > 0 ? 0 : Math.PI; });
+  const tk = G(23.6, 16.25); B(tk, 6.2, .22, 1.7, MAT.mid, -.6, 1.0, 0); B(tk, 1.7, 1.7, 1.7, MAT.blue, 3.4, 1.35, 0); B(tk, .06, .7, 1.4, MAT.glass, 4.26, 1.7, 0);
+  [[-3, -.75], [-3, .75], [-1.8, -.75], [-1.8, .75], [3.3, -.75], [3.3, .75]].forEach(([x, z]) => wheel(tk, x, z, .42));
+  for (let i = 0; i < 3; i++){ const c = coilMesh(mat(0xe6ebf0)); c.position.set(-2.8 + i * 1.5, 1.66, 0); const b = new THREE.Mesh(new THREE.CylinderGeometry(.57, .57, .2, 26), MAT.green); b.rotation.x = Math.PI / 2; c.add(b); tk.add(c); }
+})();
+
+// ---------------- 고정 라벨
+function tag(cls, html){ const e = document.createElement("div"); e.className = "tag " + cls; e.innerHTML = html; stage.appendChild(e); return e; }
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const fixed = [["전로 (제강 1 · 2공장)", V(-25, 9.2, -10)], ["연주기", V(-20.3, 7.4, -10)], ["슬래브 야드", V(-1, 5.6, -10)], ["AI 위험 점수", V(6.2, 3.8, -10)],
+  ["가열로 1호기", V(9.5, 5.6, -8)], ["2호기", V(14, 5.6, -8)], ["3호기", V(18.5, 5.6, -8)], ["4호기", V(23, 5.6, -8)],
+  ["조압연 · 사상압연", V(-2, 3.6, ZM)], ["폭 측정", V(-10.3, 3.8, ZM)], ["권취기", V(-19.4, 3.2, ZM)], ["코일 야드", V(-19, 5.4, 8.6)],
+  ["AP 1공장", V(-2.2, 3.0, 6.5)], ["AP 2공장", V(-2.2, 3.0, 11.5)], ["검사 · 판정", V(17.6, 3.9, 6.5)]].map(([t, p]) => [tag("", t), p]);
+const binGood = tag("num ok", "양품 0"), binBad = tag("num bad", "불량 0");
+fixed.push([binGood, V(24, 2.2, 5.9)], [binBad, V(24, 2.2, 12.3)]);
+const v3 = new THREE.Vector3();
+function place(el, p){ v3.copy(p).project(camera); const w = stage.clientWidth, h = stage.clientHeight;
+  el.style.left = ((v3.x + 1) / 2 * w) + "px"; el.style.top = ((1 - v3.y) / 2 * h) + "px"; el.style.display = (v3.z < 1 && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05) ? "" : "none"; }
+
+// ============================================================ 코일 흐름
+const SPEED = 7, GAP = 2.4;
+let items = [], pops = [], next = 0, clock = 0, spawnAcc = GAP, playing = true, speed = 2, focus = null, yi = 0, ci = 0, gi = 0, bi = 0;
+const tally = {n:0, bad:0, l1:0, l2:0, l3:0, miss:0, hi:0, hiBad:0, good:0};
+const marker = new THREE.Mesh(new THREE.ConeGeometry(.3, .6, 4), new THREE.MeshBasicMaterial({color:0x2563eb})); marker.rotation.x = Math.PI; marker.visible = false; scene.add(marker);
+const HOT = new THREE.Color(0xff7a1a), COLD = new THREE.Color(0x7c8691), EM = new THREE.Color(0xb23c00);
+
+function buildPath(c){
+  const P = [], E = []; let t = 0, pos = [-15.6, -10];
+  const go = (x, z, k, sp, r) => { const d = Math.hypot(x - pos[0], z - pos[1]), dur = d / (sp || SPEED); P.push({t0:t, t1:t + dur, a:pos, b:[x, z], k, r}); t += dur; pos = [x, z]; };
+  const hold = (dur, k) => { P.push({t0:t, t1:t + dur, a:pos, b:pos, k}); t += dur; };
+  const ev = type => E.push({t, type});
+  ev("spawn"); go(-6.6, -10, "cast");
+  if (c.chg === "CCR"){ const s = YARD[yi++ % YARD.length]; go(s[0], -10); go(s[0], s[1], "lift"); hold(.9 + Math.min(2.8, c.wait * .14), "yard"); go(s[0], -10, "lift"); }
+  go(6.2, -10); ev("risk");
+  const fx = FX[c.fur]; go(fx, -10); go(fx, -8.7);
+  go(fx, -3.1, "furnace", 5.6 / Math.max(1.6, (c.pre + c.heat + c.sock) / 70)); ev("fout"); go(fx, ZM, "hot");
+  go(5.9, ZM, "hot"); go(2.9, ZM, "roll", SPEED * .8, [1, 1.45, 1, .7]); go(6.0, ZM, "roll", SPEED * .8, [1.45, 1.9, .7, .5]); go(2.4, ZM, "roll", SPEED * .8, [1.9, 2.3, .5, .36]); ev("bar");
+  go(-9.2, ZM, "roll", SPEED * .9, [2.3, 3.4, .36, .16]); ev("strip"); go(-10.3, ZM, "strip"); ev("width"); go(-18.9, ZM, "strip2"); ev("coiled"); hold(.35);
+  const cw = Math.max(0, Math.round((new Date(c.apd) - new Date(c.hr)) / 864e5)), y = CYARD[ci++ % CYARD.length], z = ZAP[c.ap];
+  go(-18.9, 3.2); go(y[0], y[1], "lift"); hold(.5 + Math.min(2.4, cw * .2)); go(-12.4, z, "lift"); go(-10, z); ev("ap"); hold(1.25, "unwind");
+  pos = [14, z]; hold(1.25, "rewind"); ev("pickled"); go(17.6, z); ev("grind"); hold(1.0); ev("judge"); go(20.4, z);
+  const slot = c.y ? BADS[bi++ % BADS.length] : GOOD[gi++ % GOOD.length]; go(slot.p[0], slot.p[1], "lift"); ev("stored");
+  return {P, E, slot};
+}
+function spawn(){
+  if (next >= COILS.length) return;
+  const c = COILS[next++], g = new THREE.Group(), m = new THREE.MeshLambertMaterial({color:0xff7a1a, emissive:0xb23c00});
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(1.7, .22, 1.0), m); slab.position.y = H + .12; slab.castShadow = true;
+  const cm = mat(0x4b5563), coil = coilMesh(cm); coil.position.y = H + .55; coil.visible = false;
+  g.add(slab, coil); scene.add(g);
+  const it = Object.assign({c, g, slab, coil, m, cm, heat:1, wz:1 - Math.min(.4, Math.max(0, c.ratio) * .035), si:0, ei:0, t:0, done:false, no:next}, buildPath(c));
+  items.push(it); if (!focus){ focus = it; }
+}
+function setHeat(it, h){ it.heat = h; it.m.color.copy(COLD).lerp(HOT, h); it.m.emissive.setRGB(EM.r * h, EM.g * h, EM.b * h); }
+function step(it, dt){
+  it.t += dt; const t = it.t, P = it.P;
+  while (it.ei < it.E.length && it.E[it.ei].t <= t) fire(it, it.E[it.ei++].type);
+  if (it.done) return;
+  while (it.si < P.length - 1 && t >= P[it.si].t1) it.si++;
+  const s = P[it.si], u = s.t1 > s.t0 ? Math.min(1, Math.max(0, (t - s.t0) / (s.t1 - s.t0))) : 1;
+  it.g.position.set(s.a[0] + (s.b[0] - s.a[0]) * u, s.k === "lift" ? 1.9 * Math.sin(Math.PI * u) : 0, s.a[1] + (s.b[1] - s.a[1]) * u);
+  const k = s.k;
+  if (k === "cast") setHeat(it, 1 - .15 * u);
+  else if (k === "yard") setHeat(it, Math.max(0, .85 - 1.2 * u));
+  else if (k === "furnace") setHeat(it, Math.min(1, it.heat + dt * .9));
+  else if (k === "hot") setHeat(it, 1);
+  else if (k === "roll"){ setHeat(it, 1); const r = s.r; it.slab.scale.set(r[0] + (r[1] - r[0]) * u, r[2] + (r[3] - r[2]) * u, r[1] > 3 ? 1 - (1 - it.wz) * u : 1); }
+  else if (k === "strip"){ it.slab.scale.set(3.4, .16, it.wz); setHeat(it, 1 - .35 * u); }
+  else if (k === "strip2"){ const sx = 3.4 - 3.1 * u; it.slab.scale.set(sx, .16, it.wz); setHeat(it, .65 - .55 * u); it.coil.visible = true; const q = .2 + .8 * u; it.coil.scale.set(q, q, it.wz); it.coil.position.x = -.85 * sx; }
+  else if (k === "unwind"){ const r = 1 - .72 * u; it.coil.scale.set(r, r, it.wz); }
+  else if (k === "rewind"){ const r = .28 + .72 * u; it.coil.scale.set(r, r, it.wz); }
+  it.slab.position.y = H + .12 * it.slab.scale.y;
+}
+function pop(it, html, cls, dur){ const el = tag("pop " + (cls || ""), html); pops.push({el, it, until:clock + (dur || 1.5)}); }
+
+// ============================================================ 패널 · 판정
+const kv = pairs => pairs.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join("");
+const chips = list => list.map(([t, c]) => `<span class="chip ${c || ""}">${t}</span>`).join("");
+const flags = c => ({rule:c.ratio > 4, hi:c.p >= 0.035, ev:!!c.event, sockBan:c.sock > 75, sockWarn:c.sock > 53 && c.sock <= 75, wait:c.wait >= 8, rz6:c.steel === "RZ6", ccr:c.chg === "CCR", b:c.shift === "B"});
+function fire(it, type){
+  const c = it.c, f = flags(c), fo = it === focus;
+  if (type === "spawn"){
+    flash(c.sm === "1공장" ? "sm1" : "sm2", 0xf97316); if (fo) pop(it, "슬래브 · 폭 " + c.sw + "mm", "", 1.6);
+    if (fo){
+      $("cid").textContent = c.id; $("cmeta").textContent = `표본 ${it.no}/${COILS.length}`;
+      ["s0", "s1", "s2", "s3"].forEach(id => $(id).classList.remove("on", "now"));
+      ["s0k", "s0c", "s2k", "s2c", "s3k", "s3c", "s2d", "s3d"].forEach(id => $(id).innerHTML = "");
+      $("pval").textContent = "–"; $("pbar").style.width = "0"; $("grade").textContent = "–"; $("grade").className = "chip";
+      $("verdict").className = "verdict"; $("verdict").innerHTML = '<div class="note">판정 대기 중</div>';
+      $("s0").classList.add("on", "now"); $("s0d").textContent = `연주 ${c.cast.slice(5)}`;
+      $("s0k").innerHTML = kv([["제강", c.sm], ["강종", c.steel], ["δ-페라이트", c.df], ["연주→열연 대기", c.wait + "일"]]);
+      $("s0c").innerHTML = chips([...(f.rz6 ? [["강종 RZ6 · 위험 인자", "warn"]] : []), ...(f.wait ? [["장기 보관 " + c.wait + "일", "warn"]] : []), [f.ccr ? "야드 대기 후 CCR 장입" : "바로 HCR 장입", f.ccr ? "warn" : "ok"]]);
+    }
+  } else if (type === "risk"){
+    const g = grade(c.p); flash("risk", g === "상" ? 0xdc2626 : g === "중" ? 0xf59e0b : 0x10b981);
+    if (fo || g === "상") pop(it, `위험 ${(c.p * 100).toFixed(1)}% · ${g}`, g === "상" ? "bad" : g === "중" ? "warn" : "ok");
+    if (fo){
+      $("s0").classList.remove("now"); $("s1").classList.add("on", "now");
+      $("pval").textContent = (c.p * 100).toFixed(1) + "%"; $("pbar").style.width = Math.min(100, c.p / 0.6 * 100) + "%";
+      $("grade").textContent = g + " 등급"; $("grade").className = "chip " + (g === "상" ? "bad" : g === "중" ? "warn" : "ok");
+      $("s2").classList.add("on"); $("s2d").textContent = `가열로 ${c.fur}`;
+      $("s2k").innerHTML = kv([["장입", `${c.chg} ${c.ctemp}℃`]]);
+    }
+  } else if (type === "fout"){
+    if (f.sockBan || f.sockWarn) pop(it, `균열 ${c.sock}분`, f.sockBan ? "bad" : "warn");
+    if (fo){
+      $("s1").classList.remove("now"); $("s2").classList.add("now");
+      $("s2k").innerHTML += kv([["예열·가열·균열", `${c.pre}·${c.heat}·${c.sock}분`]]);
+      $("s2c").innerHTML = chips([f.sockBan ? ["균열 " + c.sock + "분 · 75분 초과 금지", "bad"] : f.sockWarn ? ["균열 " + c.sock + "분 · 53분 초과", "warn"] : ["균열 53분 이내", "ok"]]);
+    }
+  } else if (type === "width"){
+    flash("width", f.rule ? 0xdc2626 : 0x10b981);
+    if (fo || f.rule) pop(it, `폭 압하율 ${c.ratio}%`, f.rule ? "bad" : "ok");
+    if (fo){
+      $("s2k").innerHTML += kv([["폭", `${c.sw}→${c.hw}mm`], ["두께", c.thick + "mm"], ["폭 압하율", c.ratio + "%"]]);
+      $("s2c").innerHTML += chips([f.rule ? ["폭 압하율 4% 초과 · 고위험 규칙", "bad"] : ["폭 압하율 정상", "ok"]]);
+    }
+  } else if (type === "bar"){ if (fo) pop(it, "바 (조압연 후)", "", 1.3); }
+  else if (type === "strip"){ if (fo) pop(it, `스트립 · ${c.thick}mm × ${c.hw}mm`, "", 1.6); }
+  else if (type === "grind"){ const s = sparks[c.ap === "1공장" ? 1 : 2]; s.until = clock + 1.0; }
+  else if (type === "coiled"){ it.slab.visible = false; it.coil.visible = true; it.coil.position.x = 0; it.coil.scale.set(1, 1, it.wz);
+    for (const z of [-.28, .28]){ const b = new THREE.Mesh(new THREE.CylinderGeometry(.565, .565, .05, 26), MAT.dark); b.rotation.x = Math.PI / 2; b.position.z = z; it.coil.add(b); }
+    if (fo) pop(it, "열연 코일 (검은 표면)", "", 1.6); }
+  else if (type === "ap"){
+    setCrew(c.ap === "1공장" ? 1 : 2, c.shift); flash("ap" + (c.ap === "1공장" ? 1 : 2), f.ev ? 0xdc2626 : 0x10b981);
+    if (f.ev) pop(it, "AP 사건 구간", "bad");
+    if (fo){
+      $("s2").classList.remove("now"); $("s3").classList.add("on", "now"); $("s3d").textContent = `AP ${c.apd.slice(5)}`;
+      $("s3k").innerHTML = kv([["AP 공장", c.ap], ["작업조", c.shift + "조"]]);
+      $("s3c").innerHTML = chips([...(f.ev ? [["사건 구간 · " + c.event, "bad"]] : [["평상시", "ok"]]), ...(f.b ? [["B조 · 판정 점검 대상", "warn"]] : [])]);
+    }
+  } else if (type === "pickled"){ it.cm.color.set(0xe6ebf0); it.coil.userData.cap.color.set(0xe6ebf0); if (fo) pop(it, "산세 코일 (은백색)", "", 1.6); }
+  else if (type === "judge"){ judge(it); }
+  else if (type === "stored"){
+    it.done = true; it.g.position.set(it.slot.p[0], -.05 - H, it.slot.p[1]); it.g.position.y = -H;
+    if (it.slot.it){ scene.remove(it.slot.it.g); items = items.filter(i => i !== it.slot.it); } it.slot.it = it;
+    if (fo) focus = null;
+  }
+}
+function judge(it){
+  const c = it.c, f = flags(c), bad = c.y === 1, layer = f.rule ? 1 : f.hi ? 2 : f.ev ? 3 : 0;
+  flash("insp" + (c.ap === "1공장" ? 1 : 2), bad ? 0xdc2626 : 0x10b981);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(.57, .57, .2, 26), bad ? MAT.red : MAT.green); band.rotation.x = Math.PI / 2; it.coil.add(band);
+  tally.n++; if (bad){ tally.bad++; if (layer === 1) tally.l1++; else if (layer === 2) tally.l2++; else if (layer === 3) tally.l3++; else tally.miss++; } else tally.good++;
+  if (f.hi){ tally.hi++; if (bad) tally.hiBad++; }
+  const why = [f.rule && "폭 압하율 규칙", f.hi && "모델 상 등급", f.ev && "AP 사건 경보"].filter(Boolean);
+  pop(it, bad ? "불량" : "양품", bad ? "bad" : "ok", 1.8);
+  if (it === focus){
+    $("s3").classList.remove("now"); const caught = why.length > 0;
+    const msg = bad ? (caught ? `미리 잡음 · ${why.join(" + ")}` : "놓침 · 어떤 규칙에도 걸리지 않음") : (caught ? `과검사 · ${why.join(" + ")}에 걸렸지만 양품` : "규칙에도 안 걸리고 양품");
+    $("verdict").className = "verdict " + (bad ? "bad" : "good");
+    $("verdict").innerHTML = `<div class="note">실제 판정 (AP 그라인딩 평점)</div><div class="big">${bad ? "불량" : "양품"}</div><div class="why">${msg}</div>`;
+  }
+  binGood.textContent = "양품 " + tally.good; binBad.textContent = "불량 " + tally.bad;
+  $("tN").textContent = tally.n; $("tBad").textContent = tally.bad;
+  $("tCaught").textContent = tally.bad ? Math.round((tally.l1 + tally.l2 + tally.l3) / tally.bad * 100) + "%" : "0%";
+  $("tPrec").textContent = tally.hi ? Math.round(tally.hiBad / tally.hi * 100) + "%" : "–";
+  const mx = Math.max(1, tally.bad);
+  [["b1", "n1", tally.l1], ["b2", "n2", tally.l2], ["b3", "n3", tally.l3], ["b4", "n4", tally.miss]].forEach(([b, n, v]) => { $(b).style.width = (v / mx * 100) + "%"; $(n).textContent = v; });
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td class="m">${c.id}</td><td>${c.fur}</td><td>${c.ap}</td><td class="m">${(c.p * 100).toFixed(1)}%</td><td>${why.join(", ") || "–"}</td><td><span class="dot" style="background:var(${bad ? "--bad" : "--good"})"></span>${bad ? "불량" : "양품"}</td>`;
+  $("logb").prepend(tr);
+}
+
+// ============================================================ 루프 · 조작
+function resize(){ const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe(stage); resize();
+let last = performance.now(), wall = 0;
+function loop(now){
+  const raw = Math.min(.1, (now - last) / 1000); last = now; wall += raw;
+  if (playing){
+    const dt = raw * speed; clock += dt; spawnAcc += dt;
+    if (spawnAcc >= GAP){ spawnAcc = 0; spawn(); }
+    for (const it of items.slice()) if (!it.done) step(it, dt);
+  }
+  anim.forEach(f => f(wall));
+  for (const k in sparks){ const sp = sparks[k]; sp.g.visible = clock < sp.until; if (sp.g.visible) sp.g.children.forEach(m => m.position.set((Math.random() - .5) * .9, Math.random() * .7, (Math.random() - .3) * .9)); }
+  for (const k in lamps){ const l = lamps[k]; if (l.until && clock > l.until){ l.m.material.color.set(0x94a3b8); l.until = 0; } }
+  if (focus){ marker.visible = true; marker.position.set(focus.g.position.x, focus.g.position.y + 2.5 + Math.sin(wall * 4) * .12, focus.g.position.z); marker.rotation.y = wall * 2; } else marker.visible = false;
+  controls.update();
+  fixed.forEach(([e, p]) => place(e, p));
+  pops = pops.filter(p => { if (clock > p.until || !items.includes(p.it)){ p.el.remove(); return false; } v3.set(p.it.g.position.x, p.it.g.position.y + 2.0, p.it.g.position.z); place(p.el, v3.clone()); return true; });
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+$("play").onclick = () => { playing = !playing; $("play").textContent = playing ? "일시정지" : "재생"; };
+$("speed").onchange = e => { speed = +e.target.value; };
+document.querySelectorAll("[data-cam]").forEach(b => b.onclick = () => setCam(b.dataset.cam));
+$("reset").onclick = () => {
+  items.forEach(i => scene.remove(i.g)); pops.forEach(p => p.el.remove()); items = []; pops = []; next = 0; spawnAcc = GAP; focus = null; yi = ci = gi = bi = 0;
+  GOOD.concat(BADS).forEach(s => s.it = null); Object.keys(tally).forEach(k => tally[k] = 0); $("logb").innerHTML = ""; binGood.textContent = "양품 0"; binBad.textContent = "불량 0";
+  ["tN", "tBad"].forEach(id => $(id).textContent = "0"); $("tCaught").textContent = "0%"; $("tPrec").textContent = "–";
+  ["b1", "b2", "b3", "b4"].forEach(id => $(id).style.width = "0"); ["n1", "n2", "n3", "n4"].forEach(id => $(id).textContent = "0");
+};
+if (matchMedia("(prefers-reduced-motion: reduce)").matches){ speed = 1; $("speed").value = "1"; }
+</script>
